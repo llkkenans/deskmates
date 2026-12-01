@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deskmates – pixel deskmates for your coding agents</title>
+  <meta name="description" content="A tiny pixel studio on your Mac where every Claude Code and Codex session is a character at a desk. Approve requests without hunting for the terminal. Everything stays on your Mac.">
+  <meta property="og:title" content="Deskmates">
+  <meta property="og:description" content="Pixel deskmates for your Claude Code and Codex sessions.">
+  <meta property="og:image" content="https://llkkenans.github.io/deskmates/assets/recap-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="assets/mark.png">
+  <link rel="alternate" type="application/rss+xml" title="Deskmates updates" href="appcast.xml">
+  <style>
+    :root {
+      --bg: #14161f;
+      --panel: #1f2230;
+      --line: #2c3042;
+      --text: #f5f2eb;
+      --muted: #9ea3b8;
+      --orange: #d97857;
+      --yellow: #f2c24d;
+      --green: #6bc785;
+      --blue: #739ef2;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; }
+    img.pixel { image-rendering: pixelated; image-rendering: crisp-edges; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 28px; }
+
+    header { display: flex; align-items: center; justify-content: space-between; padding: 26px 0; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; text-decoration: none; }
+    .brand img { width: 28px; height: 28px; }
+    nav a { color: var(--muted); text-decoration: none; margin-left: 24px; font-size: 15px; }
+    nav a:hover { color: var(--text); }
+
+    .hero { padding: 56px 0 40px; display: grid; grid-template-columns: 1fr; gap: 44px; }
+    h1 { font-size: clamp(38px, 6vw, 62px); line-height: 1.04; letter-spacing: -0.025em; margin: 0 0 18px; font-weight: 800; }
+    .lede { font-size: 20px; color: var(--muted); max-width: 640px; margin: 0 0 30px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+    .button {
+      display: inline-block; padding: 13px 22px; border-radius: 11px; font-weight: 650; text-decoration: none;
+      background: var(--text); color: var(--bg);
+      transition: transform .2s cubic-bezier(.3,.7,.4,1.2);
+    }
+    .button:hover { transform: translateY(-1px); }
+    .button:focus-visible, .copy:focus-visible, nav a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    .brew {
+      display: inline-flex; align-items: center; gap: 12px; padding: 9px 9px 9px 16px; border-radius: 11px;
+      background: var(--panel); border: 1px solid var(--line); font: 14px/1 ui-monospace, "SF Mono", Menlo, monospace;
+    }
+    .copy { border: 0; background: var(--line); color: var(--text); border-radius: 7px; padding: 7px 10px; font: 600 12px -apple-system, sans-serif; cursor: pointer; }
+    .small { color: var(--muted); font-size: 14px; margin-top: 16px; }
+
+    .studio { position: relative; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
+    .studio img { display: block; width: 100%; height: auto; }
+
+    section { padding: 64px 0; border-top: 1px solid var(--line); }
+    h2 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 12px; }
+    .section-lede { color: var(--muted); margin: 0 0 36px; max-width: 620px; }
+
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; counter-reset: step; }
+    .steps div { counter-increment: step; }
+    .steps div::before {
+      content: counter(step); display: inline-grid; place-items: center; width: 28px; height: 28px; margin-bottom: 12px;
+      background: var(--panel); border: 1px solid var(--line); font-weight: 700; font-size: 14px;
+    }
+    .steps h3, .rows h3 { margin: 0 0 6px; font-size: 18px; }
+    .steps p, .rows p { margin: 0; color: var(--muted); }
+
+    .rows { display: grid; grid-template-columns: 1fr 1fr; gap: 34px 56px; }
+    .rows div { padding-left: 18px; border-left: 3px solid var(--accent, var(--line)); }
+
+    .split { display: grid; grid-template-columns: 1.15fr 1fr; gap: 48px; align-items: center; }
+    .split img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); display: block; }
+
+    .characters { display: flex; gap: 18px; margin-top: 26px; }
+    .characters img { width: 112px; height: 112px; border-radius: var(--radius); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 16px; }
+    th, td { text-align: left; padding: 14px 12px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+    td.c, th.c { text-align: center; width: 160px; }
+    .yes { color: var(--green); font-weight: 700; }
+    .no { color: var(--muted); }
+
+    .note { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 24px; }
+    .note p { margin: 0 0 8px; color: var(--muted); }
+    .note p:last-child { margin: 0; }
+    code { font: 14px ui-monospace, "SF Mono", Menlo, monospace; background: var(--panel); padding: 2px 6px; border-radius: 5px; }
+
+    footer { border-top: 1px solid var(--line); padding: 34px 0 48px; color: var(--muted); font-size: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+    @media (max-width: 800px) {
+      .steps, .rows, .split { grid-template-columns: 1fr; }
+      nav a:not(:last-child) { display: none; }
+      td.c, th.c { width: 80px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .button { transition: none; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./"><img class="pixel" src="assets/mark.png" alt="">Deskmates</a>
+      <nav>
+        <a href="#how">How it works</a>
+        <a href="#pricing">Free and Pro</a>
+        <a href="https://github.com/llkkenans/deskmates">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <div class="hero">
+        <div>
+          <h1>Your coding agents,<br>at their desks.</h1>
+          <p class="lede">Deskmates is a tiny pixel studio for your Mac. Every Claude Code and Codex session walks in, sits down and works. When one needs you, it says so, and you answer from the studio.</p>
+          <div class="actions">
+            <a class="button" href="https://github.com/llkkenans/deskmates/releases/latest">Download for Mac</a>
+            <span class="brew"><span id="brew">brew install --cask llkkenans/tap/deskmates</span><button class="copy" type="button" data-copy="brew">Copy</button></span>
+          </div>
+          <p class="small">macOS 14 or later. Free to try: two days with everything, then Free Mode or Pro.</p>
+        </div>
+        <div class="studio">
+          <img class="pixel" src="assets/studio.png" width="576" height="324"
+               alt="The Deskmates studio: three pixel characters working at their desks, one with a terminal speech bubble, and you sitting in front of them.">
+        </div>
+      </div>
+
+      <section id="how">
+        <h2>How it works</h2>
+        <p class="section-lede">Deskmates listens to the hooks your agents already have. No API keys, no accounts, no servers.</p>
+        <div class="steps">
+          <div>
+            <h3>Install the hooks</h3>
+            <p>Settings shows exactly what will change in your agent config before anything is written, and keeps a backup.</p>
+          </div>
+          <div>
+            <h3>Start an agent</h3>
+            <p>A character walks in and takes a desk. It types, reads, thinks and naps along with the session.</p>
+          </div>
+          <div>
+            <h3>Answer from the studio</h3>
+            <p>When an agent asks for permission, a card shows the command. Allow or deny it there, or jump to its terminal.</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Calm, native, out of the way</h2>
+        <p class="section-lede">A small floating window and a menu bar face. Nothing else.</p>
+        <div class="rows">
+          <div style="--accent: var(--orange)">
+            <h3>Every session, at a glance</h3>
+            <p>Up to four desks, one per session. The menu bar face shows the overall mood: working, waiting for you or done.</p>
+          </div>
+          <div style="--accent: var(--yellow)">
+            <h3>Approvals without the hunt</h3>
+            <p>Allow or deny with a click or a hotkey. Deskmates never approves anything on its own; your terminal prompt still works too.</p>
+          </div>
+          <div style="--accent: var(--green)">
+            <h3>Jump to the right terminal</h3>
+            <p>Click a character to see what it is doing, then bring its app to the front: Terminal, iTerm2, Ghostty, Warp, VS Code or Cursor.</p>
+          </div>
+          <div style="--accent: var(--blue)">
+            <h3>Stays on your Mac</h3>
+            <p>Stats and settings are local files. The only network calls are the license check and the daily update check.</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="split">
+          <img src="assets/recap-card.png" width="1200" height="675"
+               alt="A daily recap card: 6h 59m of agent time, agents waited 30 minutes for me, 40 approvals, longest wait 6 minutes.">
+          <div>
+            <h2>Your day, on one card</h2>
+            <p class="section-lede">How long your agents worked, how long they waited for you, and how many requests you answered. Copy it, save it or share it.</p>
+            <div class="characters">
+              <img class="pixel" src="assets/claude.png" width="112" height="112" alt="The Claude Code character">
+              <img class="pixel" src="assets/codex.png" width="112" height="112" alt="The Codex character">
+            </div>
+            <p class="small">Draw your own characters: a PNG sheet and a small JSON file. Deskmates reloads them while it runs.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="pricing">
+        <h2>Free and Pro</h2>
+        <p class="section-lede">Every install starts with two days of everything. After that, Free Mode keeps the essentials.</p>
+        <table>
+          <thead><tr><th>Feature</th><th class="c">Free</th><th class="c">Pro</th></tr></thead>
+          <tbody>
+            <tr><td>Studio and menu bar face</td><td class="c yes">One session</td><td class="c yes">All</td></tr>
+            <tr><td>Notifications and sounds</td><td class="c yes">Yes</td><td class="c yes">Yes</td></tr>
+            <tr><td>Today stats</td><td class="c yes">Yes</td><td class="c yes">Yes</td></tr>
+            <tr><td>Approve and deny from the app</td><td class="c no">–</td><td class="c yes">Yes</td></tr>
+            <tr><td>Hotkeys</td><td class="c no">–</td><td class="c yes">Yes</td></tr>
+            <tr><td>Choose characters</td><td class="c no">–</td><td class="c yes">Yes</td></tr>
+            <tr><td>Recap card</td><td class="c yes">With watermark</td><td class="c yes">Clean</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>First launch</h2>
+        <div class="note">
+          <p>Deskmates is made by an independent developer and is not notarized by Apple, so macOS asks once before opening it.</p>
+          <p>Drag Deskmates to Applications and open it. When macOS says it cannot check the app, open <strong>System Settings › Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>.</p>
+          <p>Updates arrive inside the app and are signed, so only real Deskmates releases can install.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>Deskmates. Not affiliated with Anthropic or OpenAI.</span>
+      <span><a href="https://github.com/llkkenans/deskmates/releases">Releases</a> · <a href="appcast.xml">Update feed</a></span>
+    </footer>
+  </div>
+  <script>
+    document.querySelectorAll("[data-copy]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var text = document.getElementById(button.dataset.copy).textContent;
+        navigator.clipboard.writeText(text).then(function () {
+          button.textContent = "Copied";
+          setTimeout(function () { button.textContent = "Copy"; }, 1600);
+        });
+      });
+    });
+  </script>
+</body>
+</html>

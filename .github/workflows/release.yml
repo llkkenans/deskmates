@@ -1,0 +1,134 @@
+# Push a tag such as v0.2.0 to release:
+#   1. builds the ad-hoc signed universal DMG (no Apple account involved),
+#   2. signs it for Sparkle with the EdDSA key from the SPARKLE_PRIVATE_KEY secret,
+#   3. creates the GitHub release with the DMG,
+#   4. adds it to site/appcast.xml on main and redeploys the site,
+#   5. bumps Casks/deskmates.rb in llkkenans/homebrew-tap (needs the TAP_GITHUB_TOKEN secret).
+# Setup steps are in docs/RELEASING.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    env:
+      TAP_REPO: llkkenans/homebrew-tap
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the build number is the commit count
+
+      - name: Version from tag
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Tag must look like v1.2.3, got $GITHUB_REF_NAME"; exit 1
+          fi
+          BUILD="$(git rev-list --count HEAD)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "Releasing $VERSION ($BUILD)"
+
+      - name: Check the Sparkle key secret
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
+            echo "SPARKLE_PRIVATE_KEY secret is missing. See docs/RELEASING.md."; exit 1
+          fi
+
+      - name: Build DMG
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+          DMG_LAYOUT: "0" # Finder scripting is not available on the runner
+          UNIVERSAL: "1"
+        run: |
+          brew install xcodegen
+          make gen
+          scripts/make_dmg.sh
+          ls -la build/*.dmg
+
+      - name: Sign for Sparkle
+        id: sign
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          DMG="build/Deskmates-$VERSION.dmg"
+          BIN=build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin
+          SIGNATURE="$(echo "$SPARKLE_PRIVATE_KEY" | "$BIN/sign_update" --ed-key-file - -p "$DMG")"
+          echo "signature=$SIGNATURE" >> "$GITHUB_OUTPUT"
+          echo "length=$(stat -f%z "$DMG")" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(shasum -a 256 "$DMG" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "build/Deskmates-$VERSION.dmg" \
+            --title "Deskmates $VERSION" --generate-notes --verify-tag \
+          || gh release upload "$GITHUB_REF_NAME" "build/Deskmates-$VERSION.dmg" --clobber
+
+      - name: Update appcast on main
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD: ${{ steps.version.outputs.build }}
+          SIGNATURE: ${{ steps.sign.outputs.signature }}
+          LENGTH: ${{ steps.sign.outputs.length }}
+        run: |
+          git fetch origin main
+          git checkout -B main origin/main
+          python3 scripts/update_appcast.py --appcast site/appcast.xml \
+            --version "$VERSION" --build "$BUILD" --length "$LENGTH" --signature "$SIGNATURE" \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/Deskmates-$VERSION.dmg" \
+            --notes-url "https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/appcast.xml
+          if git diff --cached --quiet; then echo "Appcast unchanged"; exit 0; fi
+          git commit -m "Appcast: Deskmates $VERSION"
+          git push origin main
+
+      - name: Bump Homebrew cask
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA256: ${{ steps.sign.outputs.sha256 }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::warning::TAP_GITHUB_TOKEN is not set; update $TAP_REPO by hand (docs/HOMEBREW_TAP.md)."
+            exit 0
+          fi
+          git clone "https://x-access-token:$TAP_TOKEN@github.com/$TAP_REPO.git" tap
+          cd tap
+          sed -i '' -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 \".*\"/  sha256 \"$SHA256\"/" Casks/deskmates.rb
+          git diff --stat
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet; then echo "Cask already at $VERSION"; exit 0; fi
+          git commit -am "deskmates $VERSION"
+          git push
+
+  # Pushes made with the workflow token do not trigger other workflows, so deploy here.
+  site:
+    needs: release
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

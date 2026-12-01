@@ -2,6 +2,8 @@
 # Builds an ad-hoc signed Release app and packs it into build/Deskmates-<version>.dmg.
 # No Apple account needed. Set DMG_LAYOUT=0 to skip the Finder window layout step
 # (that step asks macOS for permission to control Finder the first time).
+# VERSION=1.2.0 BUILD=42 override MARKETING_VERSION / CURRENT_PROJECT_VERSION (CI releases).
+# Sparkle compares BUILD, so every release needs a higher one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,9 +11,15 @@ DERIVED=build/DerivedData
 APP="$DERIVED/Build/Products/Release/Deskmates.app"
 HELPER="$APP/Contents/Helpers/deskmates-hook"
 
+OVERRIDES=()
+[ -n "${VERSION:-}" ] && OVERRIDES+=("MARKETING_VERSION=$VERSION")
+[ -n "${BUILD:-}" ] && OVERRIDES+=("CURRENT_PROJECT_VERSION=$BUILD")
+ARCHS_FLAG="platform=macOS,arch=$(uname -m)"
+[ "${UNIVERSAL:-0}" = "1" ] && ARCHS_FLAG="generic/platform=macOS"
+
 echo "==> Release build"
 xcodebuild -project Deskmates.xcodeproj -scheme Deskmates -configuration Release \
-  -derivedDataPath "$DERIVED" -destination "platform=macOS,arch=$(uname -m)" -quiet build
+  -derivedDataPath "$DERIVED" -destination "$ARCHS_FLAG" -quiet build ${OVERRIDES[@]+"${OVERRIDES[@]}"}
 
 is_adhoc() { codesign -dv "$1" 2>&1 | grep -q "Signature=adhoc"; }
 
@@ -19,7 +27,8 @@ echo "==> Checking signatures"
 if ! is_adhoc "$HELPER" || ! is_adhoc "$APP" || ! codesign --verify --deep --strict "$APP" 2>/dev/null; then
   echo "    re-signing ad-hoc (helper first, then app)"
   codesign --force --options runtime --identifier app.deskmates.hook -s - "$HELPER"
-  codesign --force --options runtime -s - "$APP"
+  # Keep the entitlements: without disable-library-validation Sparkle.framework will not load.
+  codesign --force --options runtime --entitlements App/Deskmates.entitlements -s - "$APP"
 fi
 codesign --verify --deep --strict "$APP"
 codesign -dv "$HELPER" 2>&1 | grep -E "^(Identifier|Signature)" | sed 's/^/    helper: /'

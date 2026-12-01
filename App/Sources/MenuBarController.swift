@@ -22,12 +22,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let licenseLine: () -> String?
     private let showLicense: () -> Void
     private let showRecap: () -> Void
+    private let updater: Updater
+    private lazy var updatesItem = updater.menuItem()
 
     init(eventLog: EventLog, sessions: SessionStore, studio: StudioController,
          today: @escaping () -> [Deskmates.Agent: DayStats],
          licenseLine: @escaping () -> String?,
          showEventLog: @escaping () -> Void, showSettings: @escaping () -> Void,
-         showLicense: @escaping () -> Void, showRecap: @escaping () -> Void) {
+         showLicense: @escaping () -> Void, showRecap: @escaping () -> Void, updater: Updater) {
+        self.updater = updater
         self.today = today
         self.showRecap = showRecap
         self.licenseLine = licenseLine
@@ -90,6 +93,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         licenseItem.target = self
         licenseItem.action = #selector(openLicense)
         menu.addItem(licenseItem)
+
+        menu.addItem(updatesItem)
 
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
@@ -183,6 +188,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         MainActor.assumeIsolated {
             header.title = headerTitle(count: sessions.state.sessions.count)
             studio.refreshMenuState()
+            updatesItem.isEnabled = updater.canCheck
             updateToday()
             let line = licenseLine()
             licenseItem.isHidden = line == nil

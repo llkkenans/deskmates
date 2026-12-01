@@ -24,6 +24,10 @@ settings:
 packages:
   DeskmatesCore:
     path: Packages/DeskmatesCore
+  # The only third-party dependency (approved for M8): EdDSA-signed auto-updates.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 
 targets:
   Deskmates:
@@ -39,6 +43,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: DeskmatesCore
+      - package: Sparkle
       - target: deskmates-hook
         embed: true
         codeSign: false # keep the helper's own ad-hoc signature + identifier
@@ -54,13 +59,20 @@ targets:
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: ""
+        # Sparkle: the appcast lives on the GitHub Pages site; updates must carry an EdDSA
+        # signature from the private key (Keychain account "app.deskmates", CI secret).
+        SUFeedURL: https://llkkenans.github.io/deskmates/appcast.xml
+        SUPublicEDKey: Sx3Z6MfHrP+B3UBdIBB0k+6v8622mAE+2yR57wuzHXk=
+        SUScheduledCheckInterval: 86400
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.deskmates.Deskmates
         PRODUCT_NAME: Deskmates
         # App Sandbox OFF: we edit ~/.claude and ~/.codex and own a Unix socket.
         ENABLE_APP_SANDBOX: NO
-        CODE_SIGN_ENTITLEMENTS: ""
+        # disable-library-validation: an ad-hoc app cannot load Sparkle.framework otherwise
+        # (hardened runtime, no shared Team ID).
+        CODE_SIGN_ENTITLEMENTS: App/Deskmates.entitlements
         GENERATE_INFOPLIST_FILE: NO
         COMBINE_HIDPI_IMAGES: YES
 

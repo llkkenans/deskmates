@@ -34,9 +34,9 @@ final class RecapWindowController: NSObject {
 
     /// Draws the card now and returns its PNG (also used by tests and the preview).
     @discardableResult
-    func refresh() -> Data? {
+    func refresh(stats sample: [Deskmates.Agent: DayStats]? = nil) -> Data? {
         let now = Date()
-        let stats = today()
+        let stats = sample ?? today()
         day = StatsDay.key(for: now, calendar: .current)
         var characters: [Deskmates.Agent: (frame: CGImage?, name: String)] = [:]
         for agent in Deskmates.Agent.allCases {

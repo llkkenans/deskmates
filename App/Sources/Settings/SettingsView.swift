@@ -20,6 +20,7 @@ struct SettingsContext {
     let studio: StudioController
     let license: LicenseController
     let sounds: SoundPlayer
+    let updater: Updater
     let navigation: SettingsNavigation
     /// Show in Dock changed.
     let applyDock: () -> Void
@@ -281,6 +282,35 @@ struct LicenseSettingsView: View {
     }
 }
 
+// MARK: - Updates
+
+private struct UpdatesSection: View {
+    let updater: Updater
+    @State private var automatic = false
+
+    var body: some View {
+        Section("Updates") {
+            if let reason = updater.unavailableReason {
+                Text(reason).foregroundStyle(.secondary)
+            } else {
+                Toggle("Check for updates automatically", isOn: $automatic)
+                    .onChange(of: automatic) { updater.automaticallyChecks = automatic }
+                HStack {
+                    Button("Check Now") { updater.checkForUpdates() }
+                    Spacer()
+                    if let last = updater.lastCheck {
+                        Text("Last checked \(last.formatted(.relative(presentation: .named)))")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Text("Updates are signed and checked before they install. Deskmates must be in Applications.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { automatic = updater.automaticallyChecks }
+    }
+}
+
 // MARK: - About
 
 struct AboutSettingsView: View {
@@ -296,7 +326,7 @@ struct AboutSettingsView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Deskmates").font(.title2.weight(.semibold))
                         Text("Version \(version)").foregroundStyle(.secondary).textSelection(.enabled)
-                        Link("deskmates.app", destination: URL(string: "https://deskmates.app")!)
+                        Link("Website", destination: URL(string: "https://llkkenans.github.io/deskmates/")!)
                     }
                 }
                 .padding(.vertical, 4)
@@ -327,7 +357,7 @@ struct AboutSettingsView: View {
                 }
             }
             Section {
-                Text("Everything stays on this Mac. The only network call is the optional license check.")
+                Text("Everything stays on this Mac. The only network calls are the license check and the daily update check.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

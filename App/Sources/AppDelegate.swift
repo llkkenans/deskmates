@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settingsNavigation = SettingsNavigation()
     private var settingsWindow: SettingsWindowController?
     private var recapWindow: RecapWindowController?
+    private let updater = Updater()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppPreferences.applyDockPolicy()
@@ -32,7 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let studio = StudioController(sessions: sessions, library: SpriteLibrary())
         self.studio = studio
         settingsWindow = SettingsWindowController(context: SettingsContext(
-            hooks: hooks, studio: studio, license: license, sounds: sounds, navigation: settingsNavigation,
+            hooks: hooks, studio: studio, license: license, sounds: sounds, updater: updater,
+            navigation: settingsNavigation,
             applyDock: { [weak self] in
                 AppPreferences.applyDockPolicy()
                 // Switching policy can drop the window behind others; bring Settings back.
@@ -57,7 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showEventLog: { [weak self] in self?.eventLogWindow.show() },
             showSettings: { [weak self] in self?.settingsWindow?.show() },
             showLicense: { [weak self] in self?.settingsWindow?.show(tab: .license) },
-            showRecap: { [weak recap] in recap?.show() }
+            showRecap: { [weak recap] in recap?.show() },
+            updater: updater
         )
         setUpApprovals(studio: studio)
         sessions.onTransition = { [weak self] old, new, now in
@@ -86,15 +89,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     #if DEBUG
     /// Debug builds only: `--export-recap <path.png>` writes today's card and quits.
+    /// Add `--demo` for made-up numbers (screenshots for the website).
     private func exportRecapIfAsked() {
         let args = CommandLine.arguments
         guard let index = args.firstIndex(of: "--export-recap"), index + 1 < args.count else { return }
         let url = URL(fileURLWithPath: args[index + 1])
         // A short pause lets test sessions arrive first.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-            if let data = self?.recapWindow?.refresh() { try? data.write(to: url) }
+            let sample: [Deskmates.Agent: DayStats]? = args.contains("--demo") ? Self.demoStats : nil
+            if let data = self?.recapWindow?.refresh(stats: sample) { try? data.write(to: url) }
             NSApp.terminate(nil)
         }
+    }
+    
+    private static var demoStats: [Deskmates.Agent: DayStats] {
+        var claude = DayStats()
+        claude.workingSeconds = 4 * 3600 + 12 * 60
+        claude.thinkingSeconds = 38 * 60
+        claude.waitingForMeSeconds = 21 * 60
+        claude.longestWaitSeconds = 6 * 60
+        claude.approvalsAllowed = 27
+        claude.approvalsDenied = 2
+        claude.sessions = 6
+        var codex = DayStats()
+        codex.workingSeconds = 1 * 3600 + 47 * 60
+        codex.thinkingSeconds = 22 * 60
+        codex.waitingForMeSeconds = 9 * 60
+        codex.longestWaitSeconds = 4 * 60
+        codex.approvalsAllowed = 11
+        codex.sessions = 3
+        return [.claude: claude, .codex: codex]
     }
     #endif
 

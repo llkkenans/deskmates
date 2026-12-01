@@ -2,7 +2,7 @@
 
 A native macOS menu bar app that watches your local AI coding agents (Claude Code and Codex CLI) and turns each running session into a small pixel-art character at a desk in a tiny floating studio. It can also answer agent permission requests. Everything stays on your Mac.
 
-> Status: **M2 hook installer**. Hook helper + socket bridge + debug Event Log, and Settings > install/remove hooks for Claude Code and Codex (consent diff, backups, idempotent).
+> Status: **M8**: MVP plus recap card, Sparkle updates, release automation and the landing page (`site/`). Releasing: `docs/RELEASING.md`.
 
 ## Requirements
 
@@ -30,7 +30,10 @@ make verify-sign  # print the ad-hoc signature of the app and the hook helper
 | `App/` | `Deskmates.app` (menu bar only, `LSUIElement`) |
 | `Hook/` | `deskmates-hook`, the tiny CLI agents call; embedded in `Deskmates.app/Contents/Helpers/` |
 | `Packages/DeskmatesCore/` | Shared models, protocol, state machine (Swift package, unit-tested) |
-| `scripts/` | Asset generators |
+| `scripts/` | Asset generators, DMG builder, appcast updater |
+| `site/` | Landing page and Sparkle appcast (GitHub Pages) |
+| `packaging/homebrew/` | Cask template for `llkkenans/homebrew-tap` |
+| `.github/workflows/` | CI, tag-triggered release, Pages deploy |
 | `docs/` | Install, sprite and release notes |
 
 ## Safety
