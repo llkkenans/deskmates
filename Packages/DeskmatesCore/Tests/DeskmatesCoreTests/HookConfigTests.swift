@@ -195,7 +195,9 @@ private let claudeFixture = """
             let installed = try HookConfig.install(into: text, helperPath: helper, agent: .claude)
             #expect(try HookConfig.install(into: installed, helperPath: helper, agent: .claude) == installed)
             let restored = try #require(try HookConfig.uninstall(from: installed))
-            #expect(try OrderedJSON.parse(restored).semanticallyEqual(try OrderedJSON.parse(text)))
+            // The real file may already hold Deskmates hooks; uninstall removes those too.
+            let baseline = try HookConfig.uninstall(from: text) ?? text
+            #expect(try OrderedJSON.parse(restored).semanticallyEqual(try OrderedJSON.parse(baseline)))
         }
     }
 }

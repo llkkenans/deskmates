@@ -46,6 +46,9 @@ final class EventLog {
 
     /// Wired by the app delegate; used to answer blocking requests.
     var sendReply: ((BridgeReply, BridgeServer.ConnectionID) -> Void)?
+    /// Routes an answer through the session store. Returns false if the store does not know
+    /// the request (e.g. a payload without session_id); then we reply directly.
+    var answerThroughSessions: ((String, BridgeDecision, String?) -> Bool)?
 
     var pendingCount: Int { entries.filter { $0.status == .pending }.count }
 
@@ -68,7 +71,16 @@ final class EventLog {
               entries[index].status == .pending else { return }
         let entry = entries[index]
         entries[index].status = .answered(decision)
+        if answerThroughSessions?(entry.request.id, decision, message) == true { return }
         sendReply?(BridgeReply(id: entry.request.id, decision: decision, message: message), entry.connectionID)
+    }
+
+    /// The session store released a request without an in-app answer.
+    func markResolved(requestID: String) {
+        for index in entries.indices where entries[index].request.id == requestID
+            && entries[index].status == .pending {
+            entries[index].status = .abandoned
+        }
     }
 
     func clear() {

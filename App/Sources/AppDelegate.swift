@@ -6,6 +6,7 @@ import os
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let log = Logger(subsystem: Deskmates.logSubsystem, category: "app")
     private let eventLog = EventLog()
+    private let sessions = SessionStore()
     private var bridge: BridgeServer?
     private var menuBar: MenuBarController?
     private lazy var eventLogWindow = EventLogWindowController(log: eventLog)
@@ -18,9 +19,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HelperInstaller.refreshIfInstalled()
         menuBar = MenuBarController(
             eventLog: eventLog,
+            sessions: sessions,
             showEventLog: { [weak self] in self?.eventLogWindow.show() },
             showSettings: { [weak self] in self?.settingsWindow.show() }
         )
+        sessions.onChange = { [weak self] in self?.menuBar?.refresh() }
         log.info("Deskmates launched")
     }
 
@@ -31,14 +34,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startBridge() {
         let eventLog = eventLog
+        let sessions = sessions
         let server = BridgeServer(handlers: .init(
-            onRequest: { request, connection in eventLog.receive(request, connection: connection) },
-            onClose: { connection in eventLog.connectionClosed(connection) }
+            onRequest: { request, connection in
+                eventLog.receive(request, connection: connection)
+                sessions.receive(request, connection: connection)
+            },
+            onClose: { connection in
+                eventLog.connectionClosed(connection)
+                sessions.connectionClosed(connection)
+            }
         ))
         do {
             try server.start()
             bridge = server
             eventLog.sendReply = { [weak server] reply, connection in server?.reply(reply, to: connection) }
+            sessions.sendReply = { [weak server] reply, connection in server?.reply(reply, to: connection) }
+            eventLog.answerThroughSessions = { [weak sessions] id, decision, message in
+                sessions?.answer(requestID: id, decision: decision, message: message) ?? false
+            }
+            sessions.onRequestResolved = { [weak eventLog] id in eventLog?.markResolved(requestID: id) }
             eventLog.bridgeStatus = "Listening"
         } catch {
             log.error("bridge failed to start: \(String(describing: error), privacy: .public)")
