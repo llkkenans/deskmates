@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let sessions = SessionStore()
     private var bridge: BridgeServer?
     private var menuBar: MenuBarController?
+    private var studio: StudioController?
     private lazy var eventLogWindow = EventLogWindowController(log: eventLog)
     private lazy var hooks = HookManager()
     private lazy var settingsWindow = SettingsWindowController(hooks: hooks)
@@ -17,13 +18,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startBridge()
         // Keep the stable helper copy in sync with this build (only if hooks were installed).
         HelperInstaller.refreshIfInstalled()
+        let studio = StudioController(sessions: sessions, library: SpriteLibrary())
+        self.studio = studio
         menuBar = MenuBarController(
             eventLog: eventLog,
             sessions: sessions,
+            studio: studio,
             showEventLog: { [weak self] in self?.eventLogWindow.show() },
             showSettings: { [weak self] in self?.settingsWindow.show() }
         )
-        sessions.onChange = { [weak self] in self?.menuBar?.refresh() }
+        sessions.onChange = { [weak self] in
+            self?.menuBar?.refresh()
+            self?.studio?.sessionsChanged()
+        }
         log.info("Deskmates launched")
     }
 

@@ -10,16 +10,18 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let sessions: SessionStore
     private let showEventLog: () -> Void
     private let showSettings: () -> Void
+    private let studio: StudioController
     private let menu = NSMenu()
     private let header = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     /// Session rows live between the header and this separator.
     private let sessionsEnd = NSMenuItem.separator()
     private var currentMood: Mood??
 
-    init(eventLog: EventLog, sessions: SessionStore,
+    init(eventLog: EventLog, sessions: SessionStore, studio: StudioController,
          showEventLog: @escaping () -> Void, showSettings: @escaping () -> Void) {
         self.eventLog = eventLog
         self.sessions = sessions
+        self.studio = studio
         self.showEventLog = showEventLog
         self.showSettings = showSettings
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -55,6 +57,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         header.isEnabled = false
         menu.addItem(header)
         menu.addItem(sessionsEnd)
+
+        for item in studio.menuItems() { menu.addItem(item) }
+        menu.addItem(.separator())
 
         let logItem = NSMenuItem(title: "Event Log…", action: #selector(openEventLog), keyEquivalent: "l")
         logItem.target = self
@@ -151,7 +156,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     // Header text also depends on the bridge status, which can change without a session event.
     nonisolated func menuWillOpen(_ menu: NSMenu) {
-        MainActor.assumeIsolated { header.title = headerTitle(count: sessions.state.sessions.count) }
+        MainActor.assumeIsolated {
+            header.title = headerTitle(count: sessions.state.sessions.count)
+            studio.refreshMenuState()
+        }
     }
 
     @objc private func openEventLog() { showEventLog() }

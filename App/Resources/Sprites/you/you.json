@@ -1,0 +1,31 @@
+{
+  "animations" : {
+    "idle" : {
+      "fps" : 1,
+      "frames" : [
+        0
+      ],
+      "loop" : true
+    },
+    "lookLeft" : {
+      "fps" : 1,
+      "frames" : [
+        1
+      ],
+      "loop" : true
+    },
+    "lookRight" : {
+      "fps" : 1,
+      "frames" : [
+        2
+      ],
+      "loop" : true
+    }
+  },
+  "frameSize" : [
+    32,
+    32
+  ],
+  "image" : "you.png",
+  "name" : "you"
+}

@@ -31,8 +31,8 @@ targets:
     platform: macOS
     sources:
       - path: App/Sources
-      - path: App/Resources
-        optional: true
+      - path: App/Resources/Sprites
+        type: folder
         buildPhase: resources
     dependencies:
       - package: DeskmatesCore
