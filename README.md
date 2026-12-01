@@ -2,7 +2,7 @@
 
 A native macOS menu bar app that watches your local AI coding agents (Claude Code and Codex CLI) and turns each running session into a small pixel-art character at a desk in a tiny floating studio. It can also answer agent permission requests. Everything stays on your Mac.
 
-> Status: **M1 bridge**. Hook helper + socket bridge + debug Event Log (menu > Event Log…).
+> Status: **M2 hook installer**. Hook helper + socket bridge + debug Event Log, and Settings > install/remove hooks for Claude Code and Codex (consent diff, backups, idempotent).
 
 ## Requirements
 

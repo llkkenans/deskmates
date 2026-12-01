@@ -9,12 +9,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var bridge: BridgeServer?
     private var menuBar: MenuBarController?
     private lazy var eventLogWindow = EventLogWindowController(log: eventLog)
+    private lazy var hooks = HookManager()
+    private lazy var settingsWindow = SettingsWindowController(hooks: hooks)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         startBridge()
-        menuBar = MenuBarController(eventLog: eventLog) { [weak self] in
-            self?.eventLogWindow.show()
-        }
+        // Keep the stable helper copy in sync with this build (only if hooks were installed).
+        HelperInstaller.refreshIfInstalled()
+        menuBar = MenuBarController(
+            eventLog: eventLog,
+            showEventLog: { [weak self] in self?.eventLogWindow.show() },
+            showSettings: { [weak self] in self?.settingsWindow.show() }
+        )
         log.info("Deskmates launched")
     }
 

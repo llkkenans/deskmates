@@ -7,11 +7,13 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private let eventLog: EventLog
     private let showEventLog: () -> Void
+    private let showSettings: () -> Void
     private let header = NSMenuItem(title: "", action: nil, keyEquivalent: "")
 
-    init(eventLog: EventLog, showEventLog: @escaping () -> Void) {
+    init(eventLog: EventLog, showEventLog: @escaping () -> Void, showSettings: @escaping () -> Void) {
         self.eventLog = eventLog
         self.showEventLog = showEventLog
+        self.showSettings = showSettings
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
 
@@ -38,6 +40,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
         let quit = NSMenuItem(title: "Quit Deskmates",
                               action: #selector(NSApplication.terminate(_:)),
                               keyEquivalent: "q")
@@ -58,5 +64,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func openEventLog() {
         showEventLog()
+    }
+
+    @objc private func openSettings() {
+        showSettings()
     }
 }
