@@ -17,6 +17,10 @@ final class SessionStore {
     @ObservationIgnored var sendReply: ((BridgeReply, BridgeServer.ConnectionID) -> Void)?
     /// A pending request ended: answered in the app (decision), or released/abandoned (nil or .none).
     @ObservationIgnored var onRequestResolved: ((String, BridgeDecision?) -> Void)?
+    /// Every state change with the state before it (stats, sounds).
+    @ObservationIgnored var onTransition: ((_ old: SessionsState, _ new: SessionsState, _ now: Date) -> Void)?
+    /// I answered a request in Deskmates (allow or deny) for this agent.
+    @ObservationIgnored var onDecision: ((Deskmates.Agent, BridgeDecision) -> Void)?
 
     @ObservationIgnored private let env: SessionEnvironment
     @ObservationIgnored private let clock: () -> Date
@@ -63,7 +67,9 @@ final class SessionStore {
         let (next, effects) = SessionReducer.reduce(state, input, now: now, env: env)
         for effect in effects { perform(effect) }
         if next != state {
+            let old = state
             state = next
+            onTransition?(old, next, now)
             let summary = next.sessions.map { "\($0.id)=\($0.state.label)" }.joined(separator: ", ")
             let mood = next.mood.map { "\($0)" } ?? "none"
             log.debug("mood=\(mood, privacy: .public) [\(summary, privacy: .public)]")
@@ -75,6 +81,10 @@ final class SessionStore {
     private func perform(_ effect: SessionEffect) {
         switch effect {
         case .reply(let requestID, let decision, let message):
+            if decision != .none,
+               let session = state.sessions.first(where: { $0.pendingRequests.contains { $0.id == requestID } }) {
+                onDecision?(session.agent, decision)
+            }
             guard let connection = connectionByRequest.removeValue(forKey: requestID) else { return }
             requestByConnection[connection] = nil
             sendReply?(BridgeReply(id: requestID, decision: decision, message: message), connection)

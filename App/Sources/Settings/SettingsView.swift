@@ -1,0 +1,343 @@
+import AppKit
+import DeskmatesCore
+import ServiceManagement
+import SwiftUI
+
+enum SettingsTab: String, Hashable {
+    case general, agents, characters, license, about
+}
+
+@MainActor
+@Observable
+final class SettingsNavigation {
+    var tab: SettingsTab = .general
+}
+
+/// Everything the settings screens talk to.
+@MainActor
+struct SettingsContext {
+    let hooks: HookManager
+    let studio: StudioController
+    let license: LicenseController
+    let sounds: SoundPlayer
+    let navigation: SettingsNavigation
+    /// Show in Dock changed.
+    let applyDock: () -> Void
+}
+
+struct SettingsView: View {
+    let context: SettingsContext
+    @Bindable var navigation: SettingsNavigation
+
+    var body: some View {
+        TabView(selection: $navigation.tab) {
+            GeneralSettingsView(context: context)
+                .tabItem { Label("General", systemImage: "gearshape") }
+                .tag(SettingsTab.general)
+            AgentsSettingsView(hooks: context.hooks)
+                .tabItem { Label("Agents", systemImage: "terminal") }
+                .tag(SettingsTab.agents)
+            CharactersSettingsView(studio: context.studio, license: context.license)
+                .tabItem { Label("Characters", systemImage: "person.2") }
+                .tag(SettingsTab.characters)
+            LicenseSettingsView(license: context.license)
+                .tabItem { Label("License", systemImage: "key") }
+                .tag(SettingsTab.license)
+            AboutSettingsView()
+                .tabItem { Label("About", systemImage: "info.circle") }
+                .tag(SettingsTab.about)
+        }
+        .padding(.top, 4)
+    }
+}
+
+// MARK: - General
+
+struct GeneralSettingsView: View {
+    let context: SettingsContext
+
+    @AppStorage(PrefKey.showInDock) private var showInDock = false
+    @AppStorage("studio.visible") private var studioVisible = true
+    @AppStorage("studio.scale") private var scale = 2
+    @AppStorage("studio.alwaysOnTop") private var alwaysOnTop = true
+    @AppStorage("studio.sticker") private var sticker = false
+    @AppStorage(PrefKey.notifications) private var notifications = true
+    @AppStorage(PrefKey.soundsEnabled) private var soundsEnabled = false
+    @AppStorage(PrefKey.soundsVolume) private var volume = 0.5
+
+    @State private var launchAtLogin = LoginItem.isEnabled
+    @State private var loginStatus = LoginItem.status
+    @State private var loginError: String?
+
+    var body: some View {
+        Form {
+            Section("App") {
+                Toggle("Launch at login", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                loginNote
+                Toggle("Show in Dock", isOn: $showInDock)
+                    .onChange(of: showInDock) { context.applyDock() }
+            }
+
+            Section("Studio") {
+                Toggle("Show studio", isOn: $studioVisible)
+                    .onChange(of: studioVisible) { context.studio.setVisible(studioVisible) }
+                Picker("Size", selection: $scale) {
+                    Text("2×").tag(2)
+                    Text("3×").tag(3)
+                    Text("4×").tag(4)
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: scale) { context.studio.setScale(scale) }
+                Toggle("Always on top", isOn: $alwaysOnTop)
+                    .onChange(of: alwaysOnTop) { context.studio.setAlwaysOnTop(alwaysOnTop) }
+                Toggle("Sticker mode (no window background)", isOn: $sticker)
+                    .onChange(of: sticker) { context.studio.setSticker(sticker) }
+            }
+
+            Section("Alerts") {
+                Toggle("Notify me when an agent needs approval and the studio is hidden", isOn: $notifications)
+                Toggle("Sounds", isOn: $soundsEnabled)
+                HStack {
+                    Image(systemName: "speaker.fill").foregroundStyle(.secondary).accessibilityHidden(true)
+                    Slider(value: $volume, in: 0...1) { Text("Volume") }
+                        .labelsHidden()
+                        .accessibilityLabel("Sound volume")
+                    Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary).accessibilityHidden(true)
+                    Button("Play") { context.sounds.play(.request, force: true) }
+                }
+                .disabled(!soundsEnabled)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear(perform: refreshLogin)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refreshLogin() }
+    }
+
+    @ViewBuilder private var loginNote: some View {
+        if let loginError {
+            Text(loginError).font(.callout).foregroundStyle(.red)
+        } else if loginStatus == .requiresApproval {
+            HStack {
+                Text("macOS needs your OK in System Settings > General > Login Items.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Button("Open Login Items") { LoginItem.openSystemSettings() }
+            }
+        } else if !LoginItem.isInApplications {
+            Text("Move Deskmates to the Applications folder first; launch at login points at this copy of the app.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private func setLaunchAtLogin(_ on: Bool) {
+        do {
+            try LoginItem.set(on)
+            loginError = nil
+        } catch {
+            loginError = "Could not change launch at login: \(error.localizedDescription)"
+        }
+        refreshLogin()
+    }
+
+    private func refreshLogin() {
+        loginStatus = LoginItem.status
+        launchAtLogin = loginStatus == .enabled || loginStatus == .requiresApproval
+    }
+}
+
+// MARK: - Characters
+
+struct CharactersSettingsView: View {
+    let studio: StudioController
+    let license: LicenseController
+    @State private var revision = 0
+
+    var body: some View {
+        let allowed = license.features.characterSelection
+        Form {
+            Section {
+                ForEach(Deskmates.Agent.allCases, id: \.self) { agent in
+                    Picker(agent.displayName, selection: binding(for: agent)) {
+                        ForEach(studio.library.characterNames, id: \.self) { Text($0).tag($0) }
+                    }
+                    .disabled(!allowed)
+                }
+                if !allowed {
+                    Text("Free Mode uses the default characters. Pro lets you pick any character, including your own.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Character per agent")
+            }
+
+            Section {
+                HStack {
+                    Button("Open Characters Folder") { studio.openCharactersFolder() }
+                    Button("Reload") {
+                        studio.library.reload()
+                        revision += 1
+                    }
+                    Spacer()
+                }
+                Text("Drop a folder with sheet.png and sheet.json here. Changes show up in the studio right away.")
+                    .font(.callout).foregroundStyle(.secondary)
+                ForEach(studio.library.problems, id: \.self) { problem in
+                    Label(problem, systemImage: "exclamationmark.triangle")
+                        .font(.callout).foregroundStyle(.orange)
+                }
+            } header: {
+                Text("Your characters")
+            }
+        }
+        .formStyle(.grouped)
+        .id(revision)
+    }
+
+    private func binding(for agent: Deskmates.Agent) -> Binding<String> {
+        Binding(get: { StudioPreferences.character(for: agent) },
+                set: { studio.setCharacter($0, for: agent); revision += 1 })
+    }
+}
+
+// MARK: - License
+
+struct LicenseSettingsView: View {
+    @Bindable var license: LicenseController
+    @State private var key = ""
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Status") {
+                    Text(license.entitlement.summary).fontWeight(.medium)
+                }
+                if let record = license.record {
+                    LabeledContent("Key", value: record.maskedKey)
+                    if let last = record.lastValidatedAt {
+                        LabeledContent("Last checked", value: last.formatted(date: .abbreviated, time: .shortened))
+                    }
+                    if record.rejected {
+                        Text("The license server no longer accepts this key.").foregroundStyle(.red)
+                    }
+                    HStack {
+                        Spacer()
+                        Button("Deactivate This Mac") { Task { await license.deactivate() } }
+                            .disabled(license.busy)
+                    }
+                } else {
+                    HStack {
+                        TextField("License key", text: $key)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(.body, design: .monospaced))
+                            .onSubmit(activate)
+                        Button("Activate", action: activate)
+                            .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty || license.busy)
+                    }
+                    HStack {
+                        Link("Buy Deskmates", destination: LicenseConfig.purchaseURL)
+                        Spacer()
+                        if license.busy { ProgressView().controlSize(.small) }
+                    }
+                }
+                if let message = license.message {
+                    Text(message).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+            } header: {
+                Text("License")
+            }
+
+            Section("Free and Pro") {
+                featureRow("Studio with your agents", free: "1 session", pro: "All sessions")
+                featureRow("Notifications and Today stats", free: "Yes", pro: "Yes")
+                featureRow("Approve or deny from Deskmates", free: "—", pro: "Yes")
+                featureRow("Hotkeys ⌥⌘Y / ⌥⌘N / ⌥⌘J", free: "—", pro: "Yes")
+                featureRow("Pick characters", free: "—", pro: "Yes")
+                Text("The first 2 days include everything. The key is checked at most once a day; offline you keep Pro for 14 days.")
+                    .font(.callout).foregroundStyle(.secondary)
+                if LicenseConfig.useSandbox {
+                    Text("Using the Polar sandbox (license.sandbox).").font(.caption).foregroundStyle(.orange)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func activate() {
+        let value = key
+        Task {
+            await license.activate(key: value)
+            if license.record != nil { key = "" }
+        }
+    }
+
+    private func featureRow(_ title: String, free: String, pro: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(free).foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
+            Text(pro).frame(width: 80, alignment: .trailing)
+        }
+        .font(.callout)
+    }
+}
+
+// MARK: - About
+
+struct AboutSettingsView: View {
+    private let logCommand = #"log stream --level debug --predicate 'subsystem == "app.deskmates"'"#
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 14) {
+                    Image(nsImage: PixelIcon.face(mood: .idle, pointsPerPixel: 5, withBadge: false))
+                        .interpolation(.none)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Deskmates").font(.title2.weight(.semibold))
+                        Text("Version \(version)").foregroundStyle(.secondary).textSelection(.enabled)
+                        Link("deskmates.app", destination: URL(string: "https://deskmates.app")!)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            Section("Logs") {
+                Text("Deskmates logs with os.Logger, subsystem app.deskmates. Open Console and search for it, or run:")
+                    .font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    Text(logCommand)
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
+                    Spacer()
+                    Button("Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(logCommand, forType: .string)
+                    }
+                }
+                HStack {
+                    Button("Open Console") {
+                        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Console") {
+                            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                        }
+                    }
+                    Button("Show Data Folder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([DeskmatesPaths().supportDirectory])
+                    }
+                    Spacer()
+                }
+            }
+            Section {
+                Text("Everything stays on this Mac. The only network call is the optional license check.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(short) (\(build))"
+    }
+}

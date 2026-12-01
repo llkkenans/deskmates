@@ -5,17 +5,18 @@ import SwiftUI
 /// `Settings` scene from an NSMenu on macOS 14+, so we host the same SwiftUI content here.
 @MainActor
 final class SettingsWindowController {
-    private let hooks: HookManager
+    private let context: SettingsContext
     private var window: NSWindow?
 
-    init(hooks: HookManager) {
-        self.hooks = hooks
+    init(context: SettingsContext) {
+        self.context = context
     }
 
-    func show() {
+    func show(tab: SettingsTab? = nil) {
+        if let tab { context.navigation.tab = tab }
         if window == nil {
-            let host = NSHostingController(rootView: AgentsSettingsView(hooks: hooks)
-                .frame(minWidth: 520, idealWidth: 560, minHeight: 360, idealHeight: 420))
+            let host = NSHostingController(rootView: SettingsView(context: context, navigation: context.navigation)
+                .frame(minWidth: 560, idealWidth: 600, minHeight: 460, idealHeight: 520))
             let window = NSWindow(contentViewController: host)
             window.title = "Deskmates Settings"
             window.styleMask.insert(.resizable)
@@ -24,7 +25,7 @@ final class SettingsWindowController {
             if !window.setFrameUsingName("DeskmatesSettings") { window.center() }
             self.window = window
         }
-        hooks.refresh()
+        context.hooks.refresh()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
     }

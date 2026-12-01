@@ -34,6 +34,9 @@ targets:
       - path: App/Resources/Sprites
         type: folder
         buildPhase: resources
+      - path: App/Resources/Sounds
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: DeskmatesCore
       - target: deskmates-hook

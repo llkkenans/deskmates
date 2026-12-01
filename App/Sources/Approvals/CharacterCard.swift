@@ -74,6 +74,8 @@ final class CharacterCardController {
     private let sessions: SessionStore
     private let focuser: TerminalFocuser
     private let review: () -> Void
+    /// False in Free Mode (no in-app approvals).
+    var canReview: () -> Bool = { true }
     private lazy var panel = FloatingCardPanel()
     private var shown: (id: SessionID, anchor: CardAnchor)?
     private var monitors: [Any] = []
@@ -114,7 +116,7 @@ final class CharacterCardController {
                 if !self.focuser.focus(session) { NSSound.beep() }
                 self.close()
             },
-            review: session.pendingRequests.isEmpty ? nil : { [weak self] in self?.review(); self?.close() })
+            review: session.pendingRequests.isEmpty || !canReview() ? nil : { [weak self] in self?.review(); self?.close() })
         panel.present(view, width: 320, near: shown.anchor)
     }
 

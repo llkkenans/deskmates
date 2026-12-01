@@ -13,7 +13,7 @@ final class HotKeys {
             switch self {
             case .allowOldest: kVK_ANSI_Y
             case .denyOldest: kVK_ANSI_N
-            case .toggleStudio: kVK_ANSI_D
+            case .toggleStudio: kVK_ANSI_J // not ⌥⌘D: that is macOS "Hide Dock"
             }
         }
     }
@@ -22,6 +22,15 @@ final class HotKeys {
     private var refs: [EventHotKeyRef] = []
     private var handlerRef: EventHandlerRef?
     private let log = Logger(subsystem: Deskmates.logSubsystem, category: "hotkeys")
+
+    /// Releases every combination (Free Mode, or before re-registering).
+    func invalidate() {
+        for ref in refs { UnregisterEventHotKey(ref) }
+        refs.removeAll()
+        if let handlerRef { RemoveEventHandler(handlerRef) }
+        handlerRef = nil
+        Self.handlers.removeAll()
+    }
 
     init(_ actions: [Action: () -> Void]) {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))

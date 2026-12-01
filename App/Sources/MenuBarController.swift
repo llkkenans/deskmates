@@ -16,9 +16,20 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// Session rows live between the header and this separator.
     private let sessionsEnd = NSMenuItem.separator()
     private var currentMood: Mood??
+    private let todayItem = NSMenuItem(title: "Today", action: nil, keyEquivalent: "")
+    private let licenseItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let today: () -> [Deskmates.Agent: DayStats]
+    private let licenseLine: () -> String?
+    private let showLicense: () -> Void
 
     init(eventLog: EventLog, sessions: SessionStore, studio: StudioController,
-         showEventLog: @escaping () -> Void, showSettings: @escaping () -> Void) {
+         today: @escaping () -> [Deskmates.Agent: DayStats],
+         licenseLine: @escaping () -> String?,
+         showEventLog: @escaping () -> Void, showSettings: @escaping () -> Void,
+         showLicense: @escaping () -> Void) {
+        self.today = today
+        self.licenseLine = licenseLine
+        self.showLicense = showLicense
         self.eventLog = eventLog
         self.sessions = sessions
         self.studio = studio
@@ -58,6 +69,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(header)
         menu.addItem(sessionsEnd)
 
+        todayItem.submenu = NSMenu()
+        menu.addItem(todayItem)
+        menu.addItem(.separator())
+
         for item in studio.menuItems() { menu.addItem(item) }
         menu.addItem(.separator())
 
@@ -66,6 +81,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(logItem)
 
         menu.addItem(.separator())
+
+        licenseItem.target = self
+        licenseItem.action = #selector(openLicense)
+        menu.addItem(licenseItem)
 
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
@@ -159,6 +178,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         MainActor.assumeIsolated {
             header.title = headerTitle(count: sessions.state.sessions.count)
             studio.refreshMenuState()
+            updateToday()
+            let line = licenseLine()
+            licenseItem.isHidden = line == nil
+            licenseItem.title = line ?? ""
         }
     }
 
@@ -168,6 +191,42 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         return window.convertToScreen(button.convert(button.bounds, to: nil))
     }
 
+    /// "Today: 1h 05m agent time · waited 3m for you", details per agent in the submenu.
+    private func updateToday() {
+        let stats = today()
+        let total = stats.values.reduce(DayStats(), +)
+        if total.isEmpty {
+            todayItem.title = "Today: nothing yet"
+        } else {
+            var title = "Today: \(DurationText.short(total.agentSeconds)) agent time"
+            if total.waitingForMeSeconds >= 1 { title += " · waited \(DurationText.short(total.waitingForMeSeconds)) for you" }
+            todayItem.title = title
+        }
+        let sub = todayItem.submenu ?? NSMenu()
+        sub.removeAllItems()
+        sub.autoenablesItems = false
+        func line(_ text: String, indent: Int = 1) {
+            let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            item.indentationLevel = indent
+            sub.addItem(item)
+        }
+        let agents = Deskmates.Agent.allCases.filter { stats[$0].map { !$0.isEmpty } ?? false }
+        if agents.isEmpty { line("No agent activity today", indent: 0) }
+        for agent in agents {
+            guard let s = stats[agent] else { continue }
+            if sub.numberOfItems > 0 { sub.addItem(.separator()) }
+            line(agent.displayName, indent: 0)
+            line("Working \(DurationText.short(s.workingSeconds)) · thinking \(DurationText.short(s.thinkingSeconds))")
+            line("Waited for you \(DurationText.short(s.waitingForMeSeconds)) · longest \(DurationText.short(s.longestWaitSeconds))")
+            line("Approvals: \(s.approvalsAllowed) allowed · \(s.approvalsDenied) denied")
+            line("Sessions: \(s.sessions)")
+        }
+        sub.addItem(.separator())
+        line("Stats stay on this Mac.", indent: 0)
+    }
+
+    @objc private func openLicense() { showLicense() }
     @objc private func openEventLog() { showEventLog() }
     @objc private func openSettings() { showSettings() }
 

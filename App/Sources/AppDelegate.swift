@@ -17,22 +17,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let focuser = AppActivationFocuser()
     private lazy var eventLogWindow = EventLogWindowController(log: eventLog)
     private lazy var hooks = HookManager()
-    private lazy var settingsWindow = SettingsWindowController(hooks: hooks)
+    private let stats = StatsStore()
+    private let license = LicenseController()
+    private let sounds = SoundPlayer()
+    private let settingsNavigation = SettingsNavigation()
+    private var settingsWindow: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppPreferences.applyDockPolicy()
         startBridge()
         // Keep the stable helper copy in sync with this build (only if hooks were installed).
         HelperInstaller.refreshIfInstalled()
         let studio = StudioController(sessions: sessions, library: SpriteLibrary())
         self.studio = studio
+        settingsWindow = SettingsWindowController(context: SettingsContext(
+            hooks: hooks, studio: studio, license: license, sounds: sounds, navigation: settingsNavigation,
+            applyDock: { [weak self] in
+                AppPreferences.applyDockPolicy()
+                // Switching policy can drop the window behind others; bring Settings back.
+                DispatchQueue.main.async { self?.settingsWindow?.show() }
+            }))
+        let license = license
         menuBar = MenuBarController(
             eventLog: eventLog,
             sessions: sessions,
             studio: studio,
+            today: { [weak self] in self?.stats.today() ?? [:] },
+            licenseLine: {
+                switch license.entitlement {
+                case .pro: nil
+                case .trial: "\(license.entitlement.summary) – Buy…"
+                case .free: "Free Mode – Upgrade to Pro…"
+                }
+            },
             showEventLog: { [weak self] in self?.eventLogWindow.show() },
-            showSettings: { [weak self] in self?.settingsWindow.show() }
+            showSettings: { [weak self] in self?.settingsWindow?.show() },
+            showLicense: { [weak self] in self?.settingsWindow?.show(tab: .license) }
         )
         setUpApprovals(studio: studio)
+        sessions.onTransition = { [weak self] old, new, now in
+            self?.stats.observe(old: old, new: new, now: now)
+            self?.sounds.handle(old: old, new: new)
+        }
+        sessions.onDecision = { [weak self] agent, decision in self?.stats.record(agent: agent, decision: decision) }
+        license.onChange = { [weak self] in self?.applyEntitlement() }
+        applyEntitlement()
+        license.start()
         sessions.onChange = { [weak self] in
             guard let self else { return }
             self.menuBar?.refresh()
@@ -43,6 +73,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         log.info("Deskmates launched")
     }
+
+    func showSettings() { settingsWindow?.show() }
 
     private func setUpApprovals(studio: StudioController) {
         let focuser = focuser
@@ -59,11 +91,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.characterCard?.close()
         }
         notifier.onOpen = { [weak self] in self?.approvalCard?.reposition() }
-        hotKeys = HotKeys([
-            .allowOldest: { [weak card] in card?.answerOldest(.allow) },
-            .denyOldest: { [weak card] in card?.answerOldest(.deny) },
-            .toggleStudio: { [weak studio] in studio?.toggle() },
-        ])
+        let license = license
+        characterCard?.canReview = { license.features.approvals }
+    }
+
+    /// Trial / Free / Pro gating. Free: one session in the studio, default characters,
+    /// approvals stay in the terminal, no hotkeys.
+    private func applyEntitlement() {
+        let features = license.features
+        log.info("entitlement: \(self.license.entitlement.summary, privacy: .public)")
+        studio?.sessionLimit = features.multipleSessions ? nil : 1
+        studio?.allowCharacterSelection = features.characterSelection
+        approvalCard?.enabled = features.approvals
+        notifier.approvalsInApp = features.approvals
+        if features.hotkeys {
+            if hotKeys == nil, let card = approvalCard, let studio {
+                hotKeys = HotKeys([
+                    .allowOldest: { [weak card] in card?.answerOldest(.allow) },
+                    .denyOldest: { [weak card] in card?.answerOldest(.deny) },
+                    .toggleStudio: { [weak studio] in studio?.toggle() },
+                ])
+            }
+        } else {
+            hotKeys?.invalidate()
+            hotKeys = nil
+        }
     }
 
     /// Cards sit above the studio when it is visible, else under the menu bar icon.
@@ -78,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        stats.flush()
         // Pending helpers see the socket close and fall back to the terminal prompt.
         bridge?.stop()
     }
@@ -86,7 +139,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let eventLog = eventLog
         let sessions = sessions
         let server = BridgeServer(handlers: .init(
-            onRequest: { request, connection in
+            onRequest: { [weak self] request, connection in
+                // Agent switched off in Settings: ignore it; a blocking request goes straight
+                // back to the terminal prompt.
+                if let agent = request.agentKind, !AppPreferences.isEnabled(agent) {
+                    if request.blocking { self?.bridge?.reply(BridgeReply(id: request.id, decision: .none, message: nil), to: connection) }
+                    return
+                }
                 eventLog.receive(request, connection: connection)
                 sessions.receive(request, connection: connection)
             },

@@ -33,8 +33,8 @@ verify-sign: build
 	@codesign -dv "$(APP)/Contents/Helpers/deskmates-hook" 2>&1 | grep -E "Identifier|Signature"
 	@codesign -dv "$(APP)" 2>&1 | grep -E "Identifier|Signature|TeamIdentifier"
 
-dmg:
-	@echo "make dmg lands in M6 (Release build + ad-hoc verify + hdiutil)."; exit 1
+dmg: $(PROJECT)
+	scripts/make_dmg.sh
 
 clean:
 	rm -rf build

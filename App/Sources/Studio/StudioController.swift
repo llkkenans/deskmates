@@ -1,7 +1,7 @@
 import AppKit
 import DeskmatesCore
 
-/// Studio preferences (the full Settings UI arrives in M6; the menu exposes these for now).
+/// Studio preferences, shared by the menu and Settings (same UserDefaults keys).
 @MainActor
 enum StudioPreferences {
     private static let defaults = UserDefaults.standard
@@ -54,7 +54,6 @@ final class StudioPanel: NSPanel {
 @MainActor
 final class StudioController: NSObject, NSMenuDelegate {
     private let sessions: SessionStore
-    private let library: SpriteLibrary
     private var panel: StudioPanel?
     private var studioView: StudioView?
 
@@ -66,6 +65,12 @@ final class StudioController: NSObject, NSMenuDelegate {
     var onActorClick: ((SessionID, NSRect) -> Void)?
     /// Shown, hidden, moved or resized: cards anchored to the studio follow.
     var onFrameChange: (() -> Void)?
+
+    /// Free Mode shows one session; nil means no limit.
+    var sessionLimit: Int? { didSet { if sessionLimit != oldValue { sessionsChanged() } } }
+    /// Free Mode uses the default characters.
+    var allowCharacterSelection = true { didSet { if allowCharacterSelection != oldValue { studioView?.refresh() } } }
+    let library: SpriteLibrary
 
     /// The studio's frame on screen while it is visible.
     var visibleFrame: NSRect? { isVisible ? panel?.frame : nil }
@@ -81,7 +86,17 @@ final class StudioController: NSObject, NSMenuDelegate {
     var isVisible: Bool { panel?.isVisible == true }
 
     func sessionsChanged() {
-        studioView?.update(sessions: sessions.state.sessions)
+        studioView?.update(sessions: shownSessions)
+    }
+
+    private var shownSessions: [Session] {
+        let all = sessions.state.sessions
+        guard let sessionLimit else { return all }
+        return Array(all.prefix(sessionLimit))
+    }
+
+    func characterName(for agent: Deskmates.Agent) -> String {
+        allowCharacterSelection ? StudioPreferences.character(for: agent) : "\(agent.rawValue)-default"
     }
 
     func toggle() {
@@ -94,7 +109,7 @@ final class StudioController: NSObject, NSMenuDelegate {
         guard let panel else { return }
         applyLevel()
         panel.orderFrontRegardless()
-        studioView?.update(sessions: sessions.state.sessions)
+        studioView?.update(sessions: shownSessions)
         onFrameChange?()
     }
 
@@ -108,7 +123,9 @@ final class StudioController: NSObject, NSMenuDelegate {
     // MARK: - Panel
 
     private func makeRenderer() -> StudioRenderer {
-        StudioRenderer(library: library, characterName: { StudioPreferences.character(for: $0) })
+        StudioRenderer(library: library, characterName: { [weak self] agent in
+            self?.characterName(for: agent) ?? "\(agent.rawValue)-default"
+        })
     }
 
     private func buildPanel() {
@@ -229,7 +246,7 @@ final class StudioController: NSObject, NSMenuDelegate {
         menu.addItem(sticker)
         menu.addItem(.separator())
         for scale in [2, 3, 4] {
-            let item = NSMenuItem(title: "\(scale)× Size", action: #selector(setScale(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: "\(scale)× Size", action: #selector(scaleFromMenu(_:)), keyEquivalent: "")
             item.target = self
             item.tag = scale
             item.state = StudioPreferences.scale == scale ? .on : .off
@@ -246,6 +263,7 @@ final class StudioController: NSObject, NSMenuDelegate {
             for name in library.characterNames {
                 let item = NSMenuItem(title: name, action: #selector(pickCharacter(_:)), keyEquivalent: "")
                 item.target = self
+                item.isEnabled = allowCharacterSelection
                 item.representedObject = [agent.rawValue, name]
                 item.state = name == current ? .on : .off
                 item.indentationLevel = 1
@@ -253,6 +271,11 @@ final class StudioController: NSObject, NSMenuDelegate {
             }
         }
         menu.addItem(.separator())
+        if !allowCharacterSelection {
+            let note = NSMenuItem(title: "Choosing characters is a Pro feature", action: nil, keyEquivalent: "")
+            note.isEnabled = false
+            menu.addItem(note)
+        }
         let open = NSMenuItem(title: "Open Characters Folder", action: #selector(openFolder), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
@@ -271,21 +294,36 @@ final class StudioController: NSObject, NSMenuDelegate {
 
     @objc private func toggleFromMenu() { toggle() }
 
-    @objc private func toggleOnTop() {
-        StudioPreferences.alwaysOnTop.toggle()
+    @objc private func toggleOnTop() { setAlwaysOnTop(!StudioPreferences.alwaysOnTop) }
+    @objc private func toggleSticker() { setSticker(!StudioPreferences.sticker) }
+    @objc private func scaleFromMenu(_ sender: NSMenuItem) { setScale(sender.tag) }
+
+    // MARK: - Settings API (also used by the menu)
+
+    func setVisible(_ visible: Bool) { if visible { show() } else { hide() } }
+
+    func setAlwaysOnTop(_ on: Bool) {
+        StudioPreferences.alwaysOnTop = on
         applyLevel()
     }
 
-    @objc private func toggleSticker() {
-        StudioPreferences.sticker.toggle()
+    func setSticker(_ on: Bool) {
+        StudioPreferences.sticker = on
         layoutContent()
+        onFrameChange?()
     }
 
-    @objc private func setScale(_ sender: NSMenuItem) {
-        StudioPreferences.scale = sender.tag
+    func setCharacter(_ name: String, for agent: Deskmates.Agent) {
+        StudioPreferences.setCharacter(name, for: agent)
+        studioView?.refresh()
+    }
+
+    func setScale(_ scale: Int) {
+        guard [2, 3, 4].contains(scale) else { return }
+        StudioPreferences.scale = scale
         guard let panel, let view = studioView else { return }
         let top = panel.frame.maxY
-        view.scale = sender.tag
+        view.scale = scale
         layoutContent()
         panel.setFrameTopLeftPoint(NSPoint(x: panel.frame.minX, y: top))
         placeOnScreenKeepingFrame()
@@ -303,15 +341,14 @@ final class StudioController: NSObject, NSMenuDelegate {
     @objc private func pickCharacter(_ sender: NSMenuItem) {
         guard let pair = sender.representedObject as? [String], pair.count == 2,
               let agent = Deskmates.Agent(rawValue: pair[0]) else { return }
-        StudioPreferences.setCharacter(pair[1], for: agent)
-        studioView?.refresh()
+        setCharacter(pair[1], for: agent)
     }
 
     @objc private func openFolder() {
         NSWorkspace.shared.open(library.prepareUserFolder())
     }
 
-    @objc private func reloadCharacters() {
-        library.reload()
-    }
+    @objc private func reloadCharacters() { library.reload() }
+
+    func openCharactersFolder() { openFolder() }
 }

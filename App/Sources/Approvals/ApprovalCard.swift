@@ -154,9 +154,12 @@ final class ApprovalCardController {
         return (session, request)
     }
 
+    /// Free Mode: approvals stay in the terminal and the card never shows.
+    var enabled = true { didSet { if enabled != oldValue { update() } } }
+
     func update() {
         let pending = sessions.state.pendingRequests
-        guard let (session, request) = oldest else {
+        guard enabled, let (session, request) = oldest else {
             model.item = nil
             model.denyMessage = ""
             panel.orderOut(nil)
@@ -178,7 +181,7 @@ final class ApprovalCardController {
 
     /// Hotkey path: answers the oldest request even if the card is hidden.
     func answerOldest(_ decision: BridgeDecision) {
-        guard let (_, request) = oldest else { NSSound.beep(); return }
+        guard enabled, let (_, request) = oldest else { NSSound.beep(); return }
         let message = model.item?.request.id == request.id ? model.denyMessage : ""
         answer(request.id, decision, message)
     }

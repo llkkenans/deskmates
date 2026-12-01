@@ -24,6 +24,9 @@ final class RequestNotifier: NSObject, UNUserNotificationCenterDelegate {
         center?.delegate = self
     }
 
+    /// False in Free Mode: the notification then says to answer in the terminal.
+    var approvalsInApp = true
+
     func update(pending: [(Session, ApprovalRequest)], studioVisible: Bool) {
         let ids = Set(pending.map(\.1.id))
         let gone = notified.subtracting(ids)
@@ -31,8 +34,7 @@ final class RequestNotifier: NSObject, UNUserNotificationCenterDelegate {
             center?.removeDeliveredNotifications(withIdentifiers: Array(gone))
             notified.subtract(gone)
         }
-        // Off switch (Settings in M6): defaults key "notifications.enabled", on by default.
-        let enabled = UserDefaults.standard.object(forKey: "notifications.enabled") as? Bool ?? true
+        let enabled = UserDefaults.standard.object(forKey: PrefKey.notifications) as? Bool ?? true
         guard enabled, !studioVisible else { return }
         for (session, request) in pending where !notified.contains(request.id) {
             notified.insert(request.id)
@@ -57,7 +59,8 @@ final class RequestNotifier: NSObject, UNUserNotificationCenterDelegate {
         let presentation = RequestPresentation(request)
         let content = UNMutableNotificationContent()
         content.title = "\(session.agent == .claude ? "Claude Code" : "Codex") · \(session.projectName)"
-        content.subtitle = "\(presentation.toolName) needs your approval"
+        content.subtitle = approvalsInApp ? "\(presentation.toolName) needs your approval"
+                                          : "\(presentation.toolName) needs your approval in the terminal"
         content.body = presentation.subject ?? String(presentation.body.prefix(200))
         content.interruptionLevel = .timeSensitive
         return UNNotificationRequest(identifier: request.id, content: content, trigger: nil)

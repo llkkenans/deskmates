@@ -5,11 +5,13 @@ struct AgentsSettingsView: View {
     @Bindable var hooks: HookManager
     @State private var proposal: HookManager.Proposal?
     @State private var errorMessage: String?
+    @State private var revision = 0
 
     var body: some View {
         Form {
             ForEach(Deskmates.Agent.allCases, id: \.self) { agent in
                 Section {
+                    Toggle("Track \(agent.displayName) sessions", isOn: enabledBinding(agent))
                     AgentRow(agent: agent,
                              status: hooks.statuses[agent] ?? .notFound,
                              fileURL: hooks.store(for: agent).url,
@@ -49,6 +51,13 @@ struct AgentsSettingsView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+    }
+
+    /// Off: Deskmates ignores this agent's events (approval requests go straight back to the
+    /// terminal). The hooks stay installed.
+    private func enabledBinding(_ agent: Deskmates.Agent) -> Binding<Bool> {
+        Binding(get: { _ = revision; return UserDefaults.standard.object(forKey: PrefKey.agentEnabled(agent)) as? Bool ?? true },
+                set: { UserDefaults.standard.set($0, forKey: PrefKey.agentEnabled(agent)); revision += 1 })
     }
 
     private func open(_ action: HookManager.Proposal.Action, _ agent: Deskmates.Agent) {
