@@ -99,6 +99,21 @@ final class StudioController: NSObject, NSMenuDelegate {
         allowCharacterSelection ? StudioPreferences.character(for: agent) : "\(agent.rawValue)-default"
     }
 
+    /// A still of the studio for the recap card: everyone already seated, no bubble pulse.
+    /// Works whether or not the studio window is open.
+    func snapshot(now: Date = Date()) -> CGImage? {
+        var scene = StudioScene(reduceMotion: true)
+        scene.sync(shownSessions, now: now)
+        scene.advance(now: now)
+        return makeRenderer().render(scene: scene, now: now, reduceMotion: true)
+    }
+
+    /// The chosen character's standing frame, for the recap card.
+    func idleFrame(for agent: Deskmates.Agent) -> CGImage? {
+        library.character(named: characterName(for: agent), agent: agent)?
+            .frame(variant: 0, candidates: ["idle"], elapsed: 0)
+    }
+
     func toggle() {
         if isVisible { hide() } else { show() }
     }

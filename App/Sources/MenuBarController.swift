@@ -21,13 +21,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let today: () -> [Deskmates.Agent: DayStats]
     private let licenseLine: () -> String?
     private let showLicense: () -> Void
+    private let showRecap: () -> Void
 
     init(eventLog: EventLog, sessions: SessionStore, studio: StudioController,
          today: @escaping () -> [Deskmates.Agent: DayStats],
          licenseLine: @escaping () -> String?,
          showEventLog: @escaping () -> Void, showSettings: @escaping () -> Void,
-         showLicense: @escaping () -> Void) {
+         showLicense: @escaping () -> Void, showRecap: @escaping () -> Void) {
         self.today = today
+        self.showRecap = showRecap
         self.licenseLine = licenseLine
         self.showLicense = showLicense
         self.eventLog = eventLog
@@ -71,6 +73,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
         todayItem.submenu = NSMenu()
         menu.addItem(todayItem)
+        let recapItem = NSMenuItem(title: "Today's Recap Card…", action: #selector(openRecap), keyEquivalent: "r")
+        recapItem.target = self
+        menu.addItem(recapItem)
         menu.addItem(.separator())
 
         for item in studio.menuItems() { menu.addItem(item) }
@@ -227,6 +232,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     @objc private func openLicense() { showLicense() }
+    @objc private func openRecap() { showRecap() }
     @objc private func openEventLog() { showEventLog() }
     @objc private func openSettings() { showSettings() }
 

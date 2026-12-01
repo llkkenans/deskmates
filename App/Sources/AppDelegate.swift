@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let sounds = SoundPlayer()
     private let settingsNavigation = SettingsNavigation()
     private var settingsWindow: SettingsWindowController?
+    private var recapWindow: RecapWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppPreferences.applyDockPolicy()
@@ -38,6 +39,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.async { self?.settingsWindow?.show() }
             }))
         let license = license
+        let recap = RecapWindowController(studio: studio, today: { [weak self] in self?.stats.today() ?? [:] },
+                                          watermark: { !license.features.recapWithoutWatermark })
+        recapWindow = recap
         menuBar = MenuBarController(
             eventLog: eventLog,
             sessions: sessions,
@@ -52,7 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             showEventLog: { [weak self] in self?.eventLogWindow.show() },
             showSettings: { [weak self] in self?.settingsWindow?.show() },
-            showLicense: { [weak self] in self?.settingsWindow?.show(tab: .license) }
+            showLicense: { [weak self] in self?.settingsWindow?.show(tab: .license) },
+            showRecap: { [weak recap] in recap?.show() }
         )
         setUpApprovals(studio: studio)
         sessions.onTransition = { [weak self] old, new, now in
@@ -72,9 +77,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.notifier.update(pending: self.pendingWithSessions, studioVisible: self.studio?.isVisible == true)
         }
         log.info("Deskmates launched")
+        #if DEBUG
+        exportRecapIfAsked()
+        #endif
     }
 
     func showSettings() { settingsWindow?.show() }
+
+    #if DEBUG
+    /// Debug builds only: `--export-recap <path.png>` writes today's card and quits.
+    private func exportRecapIfAsked() {
+        let args = CommandLine.arguments
+        guard let index = args.firstIndex(of: "--export-recap"), index + 1 < args.count else { return }
+        let url = URL(fileURLWithPath: args[index + 1])
+        // A short pause lets test sessions arrive first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            if let data = self?.recapWindow?.refresh() { try? data.write(to: url) }
+            NSApp.terminate(nil)
+        }
+    }
+    #endif
 
     private func setUpApprovals(studio: StudioController) {
         let focuser = focuser
