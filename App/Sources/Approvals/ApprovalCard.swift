@@ -1,0 +1,203 @@
+import AppKit
+import DeskmatesCore
+import Observation
+import SwiftUI
+
+/// The request currently on the card plus what I typed.
+@MainActor
+@Observable
+final class ApprovalCardModel {
+    struct Item: Equatable {
+        var session: Session
+        var request: ApprovalRequest
+        var presentation: RequestPresentation
+    }
+
+    var item: Item?
+    var position = 1
+    var total = 0
+    var denyMessage = ""
+
+    @ObservationIgnored var answer: (BridgeDecision) -> Void = { _ in }
+    @ObservationIgnored var jump: () -> Void = {}
+}
+
+struct ApprovalCardView: View {
+    @Bindable var model: ApprovalCardModel
+    @FocusState private var messageFocused: Bool
+
+    var body: some View {
+        CardChrome {
+            if let item = model.item {
+                VStack(alignment: .leading, spacing: 10) {
+                    header(item)
+                    if let subject = item.presentation.subject {
+                        Text(subject)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .lineLimit(3)
+                            .truncationMode(.middle)
+                            .help(subject)
+                    }
+                    bodyText(item)
+                    if let danger = item.presentation.danger {
+                        Label(danger, systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(.red)
+                    }
+                    TextField("Reason if you deny (optional)", text: $model.denyMessage)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.callout)
+                        .focused($messageFocused)
+                        .onSubmit { model.answer(.deny) }
+                    buttons(item)
+                }
+            }
+        }
+    }
+
+    private func header(_ item: ApprovalCardModel.Item) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.presentation.toolName)
+                    .font(.headline)
+                Text("\(item.session.agent == .claude ? "Claude Code" : "Codex") · \(item.session.projectName)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if model.total > 1 {
+                Text("\(model.position) of \(model.total)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func bodyText(_ item: ApprovalCardModel.Item) -> some View {
+        ScrollView([.vertical, .horizontal]) {
+            Text(styled(item.presentation))
+                .font(.system(size: 11.5, design: .monospaced))
+                .textSelection(.enabled)
+                .fixedSize()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+        }
+        .frame(minHeight: 34, maxHeight: 190)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+
+    /// Diff lines get a quiet tint; commands stay plain.
+    private func styled(_ p: RequestPresentation) -> AttributedString {
+        guard p.kind == .edit, !p.body.hasPrefix("*** Begin Patch") else { return AttributedString(p.body) }
+        var out = AttributedString()
+        for (i, line) in p.body.components(separatedBy: "\n").enumerated() {
+            var piece = AttributedString((i > 0 ? "\n" : "") + line)
+            if line.hasPrefix("+ ") { piece.foregroundColor = .green }
+            if line.hasPrefix("- ") { piece.foregroundColor = .red }
+            out += piece
+        }
+        return out
+    }
+
+    private func buttons(_ item: ApprovalCardModel.Item) -> some View {
+        HStack(spacing: 8) {
+            Button("Terminal") { model.jump() }
+                .help("Bring the agent's terminal to the front")
+            Text("⌥⌘Y allow · ⌥⌘N deny")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+            Spacer()
+            Button("Deny") { model.answer(.deny) }
+                .keyboardShortcut(.cancelAction)
+            // No keyboard shortcut on Allow: Return in the reason field must never approve.
+            // Risky commands get a red, non-prominent Allow.
+            if item.presentation.danger == nil {
+                Button("Allow") { model.answer(.allow) }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                Button("Allow") { model.answer(.allow) }
+                    .foregroundStyle(.red)
+            }
+        }
+        .controlSize(.regular)
+    }
+}
+
+/// Shows the oldest pending approval next to the studio (or under the menu bar icon when
+/// the studio is hidden). Never answers on its own.
+@MainActor
+final class ApprovalCardController {
+    private let sessions: SessionStore
+    private let anchor: () -> CardAnchor?
+    private let jump: (Session) -> Void
+    private let model = ApprovalCardModel()
+    private lazy var panel = FloatingCardPanel()
+
+    init(sessions: SessionStore, anchor: @escaping () -> CardAnchor?, jump: @escaping (Session) -> Void) {
+        self.sessions = sessions
+        self.anchor = anchor
+        self.jump = jump
+        model.answer = { [weak self] decision in self?.answerShown(decision) }
+        model.jump = { [weak self] in
+            guard let self, let session = self.model.item?.session else { return }
+            self.jump(session)
+        }
+    }
+
+    /// Oldest actionable request across all sessions.
+    var oldest: (Session, ApprovalRequest)? {
+        guard let (id, request) = sessions.state.pendingRequests.first,
+              let session = sessions.state[id] else { return nil }
+        return (session, request)
+    }
+
+    func update() {
+        let pending = sessions.state.pendingRequests
+        guard let (session, request) = oldest else {
+            model.item = nil
+            model.denyMessage = ""
+            panel.orderOut(nil)
+            return
+        }
+        let changed = model.item?.request.id != request.id
+        if changed { model.denyMessage = "" }
+        model.item = .init(session: session, request: request, presentation: RequestPresentation(request))
+        model.total = pending.count
+        model.position = 1
+        if changed || !panel.isVisible { show() }
+    }
+
+    /// Re-anchors (e.g. after the studio was shown, hidden or moved).
+    func reposition() {
+        guard model.item != nil else { return }
+        show()
+    }
+
+    /// Hotkey path: answers the oldest request even if the card is hidden.
+    func answerOldest(_ decision: BridgeDecision) {
+        guard let (_, request) = oldest else { NSSound.beep(); return }
+        let message = model.item?.request.id == request.id ? model.denyMessage : ""
+        answer(request.id, decision, message)
+    }
+
+    private func answerShown(_ decision: BridgeDecision) {
+        guard let item = model.item else { return }
+        answer(item.request.id, decision, model.denyMessage)
+    }
+
+    private func answer(_ id: String, _ decision: BridgeDecision, _ message: String) {
+        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        sessions.answer(requestID: id, decision: decision,
+                        message: decision == .deny ? (text.isEmpty ? HookOutput.defaultDenyMessage : text) : nil)
+        // Give the keyboard back if the reason field had it.
+        if panel.isKeyWindow { panel.resignKey() }
+    }
+
+    private func show() {
+        guard let anchor = anchor() else { return }
+        panel.present(ApprovalCardView(model: model), width: 400, near: anchor)
+    }
+}

@@ -145,7 +145,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         info("Started \(session.startedAt.formatted(date: .omitted, time: .shortened))")
         if !session.pendingRequests.isEmpty {
             let n = session.pendingRequests.count
-            info("\(n) approval\(n == 1 ? "" : "s") pending (answer in Event Log)")
+            info("\(n) approval\(n == 1 ? "" : "s") pending")
         }
         if let message = session.lastAssistantMessage, !message.isEmpty {
             sub.addItem(.separator())
@@ -160,6 +160,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             header.title = headerTitle(count: sessions.state.sessions.count)
             studio.refreshMenuState()
         }
+    }
+
+    /// The status item's frame on screen (anchor for cards when the studio is hidden).
+    var buttonFrame: NSRect? {
+        guard let button = statusItem.button, let window = button.window else { return nil }
+        return window.convertToScreen(button.convert(button.bounds, to: nil))
     }
 
     @objc private func openEventLog() { showEventLog() }

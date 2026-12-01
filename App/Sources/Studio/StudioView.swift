@@ -60,7 +60,41 @@ final class StudioView: NSView {
         NSSize(width: StudioLayout.width * scale, height: StudioLayout.height * scale)
     }
 
-    override var mouseDownCanMoveWindow: Bool { true }
+    /// A seated character was clicked: its session and its rectangle on screen.
+    var onActorClick: ((SessionID, NSRect) -> Void)?
+
+    // Dragging is done by hand so clicks on characters stay clicks.
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let desk = desk(at: convert(event.locationInWindow, from: nil)),
+              let actor = scene.actors.first(where: { $0.desk == desk && !$0.isWalking }) else {
+            window?.performDrag(with: event)
+            return
+        }
+        // Wait for the release; a click opens the card, a drag off the character cancels.
+        guard let up = window?.nextEvent(matching: [.leftMouseUp], until: .distantFuture, inMode: .eventTracking, dequeue: true),
+              self.desk(at: convert(up.locationInWindow, from: nil)) == desk else { return }
+        onActorClick?(actor.id, screenRect(ofDesk: desk))
+    }
+
+    private func desk(at p: NSPoint) -> Int? {
+        let sx = Int(p.x) / scale, sy = Int(bounds.height - p.y) / scale // scene y grows downward
+        return (0..<StudioLayout.deskCount).first { desk in
+            let x = StudioLayout.seatX(desk)
+            return sx >= x + 2 && sx < x + 30 && sy >= StudioLayout.seatY + 4 && sy < StudioLayout.deskY + 22
+        }
+    }
+
+    /// The character's head-to-desk area in screen coordinates (anchor for its card).
+    private func screenRect(ofDesk desk: Int) -> NSRect {
+        let top = CGFloat((StudioLayout.seatY + 6) * scale)
+        let local = NSRect(x: CGFloat(StudioLayout.seatX(desk) * scale), y: bounds.height - top - CGFloat(28 * scale),
+                           width: CGFloat(32 * scale), height: CGFloat(28 * scale))
+        guard let window else { return local }
+        return window.convertToScreen(convert(local, to: nil))
+    }
 
     override func layout() {
         super.layout()
@@ -154,13 +188,7 @@ final class StudioView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        let p = convert(event.locationInWindow, from: nil)
-        let sx = Int(p.x) / scale, sy = Int(bounds.height - p.y) / scale // scene y grows downward
-        let desk = (0..<StudioLayout.deskCount).first { desk in
-            let x = StudioLayout.seatX(desk)
-            return sx >= x + 2 && sx < x + 30 && sy >= StudioLayout.seatY + 4 && sy < StudioLayout.deskY + 22
-        }
-        setHovered(desk)
+        setHovered(desk(at: convert(event.locationInWindow, from: nil)))
     }
 
     override func mouseExited(with event: NSEvent) { setHovered(nil) }

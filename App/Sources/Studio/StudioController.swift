@@ -62,6 +62,14 @@ final class StudioController: NSObject, NSMenuDelegate {
     private let studioMenuItem = NSMenuItem(title: "Studio", action: nil, keyEquivalent: "")
     private let charactersMenuItem = NSMenuItem(title: "Characters", action: nil, keyEquivalent: "")
 
+    /// A character was clicked (session, its rect on screen).
+    var onActorClick: ((SessionID, NSRect) -> Void)?
+    /// Shown, hidden, moved or resized: cards anchored to the studio follow.
+    var onFrameChange: (() -> Void)?
+
+    /// The studio's frame on screen while it is visible.
+    var visibleFrame: NSRect? { isVisible ? panel?.frame : nil }
+
     init(sessions: SessionStore, library: SpriteLibrary) {
         self.sessions = sessions
         self.library = library
@@ -87,12 +95,14 @@ final class StudioController: NSObject, NSMenuDelegate {
         applyLevel()
         panel.orderFrontRegardless()
         studioView?.update(sessions: sessions.state.sessions)
+        onFrameChange?()
     }
 
     func hide() {
         StudioPreferences.visible = false
         panel?.orderOut(nil)
         studioView?.refresh() // stops the display link
+        onFrameChange?()
     }
 
     // MARK: - Panel
@@ -104,11 +114,12 @@ final class StudioController: NSObject, NSMenuDelegate {
     private func buildPanel() {
         let scale = StudioPreferences.scale
         let view = StudioView(renderer: makeRenderer(), scale: scale)
+        view.onActorClick = { [weak self] id, rect in self?.onActorClick?(id, rect) }
         let panel = StudioPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.isMovableByWindowBackground = true
+        panel.isMovableByWindowBackground = false // StudioView drags by hand
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.becomesKeyOnlyIfNeeded = true
@@ -174,6 +185,7 @@ final class StudioController: NSObject, NSMenuDelegate {
     @objc private func panelMoved() {
         guard let panel, let screen = panel.screen else { return }
         StudioPreferences.setOrigin(panel.frame.origin, for: screen)
+        onFrameChange?()
     }
 
     private func applyLevel() {

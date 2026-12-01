@@ -75,11 +75,11 @@ final class EventLog {
         sendReply?(BridgeReply(id: entry.request.id, decision: decision, message: message), entry.connectionID)
     }
 
-    /// The session store released a request without an in-app answer.
-    func markResolved(requestID: String) {
+    /// The session store answered or released a request (card, hotkey, or Stop/SessionEnd).
+    func markResolved(requestID: String, decision: BridgeDecision?) {
         for index in entries.indices where entries[index].request.id == requestID
             && entries[index].status == .pending {
-            entries[index].status = .abandoned
+            entries[index].status = decision.map { $0 == .none ? .abandoned : .answered($0) } ?? .abandoned
         }
     }
 

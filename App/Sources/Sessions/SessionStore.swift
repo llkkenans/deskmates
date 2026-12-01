@@ -15,8 +15,8 @@ final class SessionStore {
     @ObservationIgnored var onChange: (() -> Void)?
     /// Sends a reply to a waiting helper.
     @ObservationIgnored var sendReply: ((BridgeReply, BridgeServer.ConnectionID) -> Void)?
-    /// A pending request ended without an answer from the app (released or abandoned).
-    @ObservationIgnored var onRequestResolved: ((String) -> Void)?
+    /// A pending request ended: answered in the app (decision), or released/abandoned (nil or .none).
+    @ObservationIgnored var onRequestResolved: ((String, BridgeDecision?) -> Void)?
 
     @ObservationIgnored private let env: SessionEnvironment
     @ObservationIgnored private let clock: () -> Date
@@ -43,7 +43,7 @@ final class SessionStore {
         guard let requestID = requestByConnection.removeValue(forKey: connection) else { return }
         connectionByRequest[requestID] = nil
         send(.connectionClosed(requestID: requestID))
-        onRequestResolved?(requestID)
+        onRequestResolved?(requestID, nil)
     }
 
     /// Returns false if the request is not pending in any session.
@@ -78,7 +78,7 @@ final class SessionStore {
             guard let connection = connectionByRequest.removeValue(forKey: requestID) else { return }
             requestByConnection[connection] = nil
             sendReply?(BridgeReply(id: requestID, decision: decision, message: message), connection)
-            if decision == .none { onRequestResolved?(requestID) }
+            onRequestResolved?(requestID, decision)
         }
     }
 
