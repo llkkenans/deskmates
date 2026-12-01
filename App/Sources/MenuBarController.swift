@@ -3,10 +3,15 @@ import AppKit
 /// Owns the status item. AppKit rather than `MenuBarExtra` so the icon can be a
 /// full-colour (non-template) pixel image.
 @MainActor
-final class MenuBarController: NSObject {
+final class MenuBarController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
+    private let eventLog: EventLog
+    private let showEventLog: () -> Void
+    private let header = NSMenuItem(title: "", action: nil, keyEquivalent: "")
 
-    override init() {
+    init(eventLog: EventLog, showEventLog: @escaping () -> Void) {
+        self.eventLog = eventLog
+        self.showEventLog = showEventLog
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
 
@@ -21,10 +26,15 @@ final class MenuBarController: NSObject {
 
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
+        menu.delegate = self
 
-        let header = NSMenuItem(title: "No agents yet", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
+        menu.addItem(.separator())
+
+        let logItem = NSMenuItem(title: "Event Log…", action: #selector(openEventLog), keyEquivalent: "l")
+        logItem.target = self
+        menu.addItem(logItem)
 
         menu.addItem(.separator())
 
@@ -34,5 +44,19 @@ final class MenuBarController: NSObject {
         quit.target = NSApp
         menu.addItem(quit)
         return menu
+    }
+
+    // Refresh lazily when the menu opens instead of observing continuously.
+    nonisolated func menuWillOpen(_ menu: NSMenu) {
+        MainActor.assumeIsolated {
+            let pending = eventLog.pendingCount
+            header.title = pending > 0
+                ? "\(pending) request\(pending == 1 ? "" : "s") waiting"
+                : "Bridge: \(eventLog.bridgeStatus)"
+        }
+    }
+
+    @objc private func openEventLog() {
+        showEventLog()
     }
 }
