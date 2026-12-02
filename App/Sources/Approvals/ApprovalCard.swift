@@ -157,11 +157,28 @@ final class ApprovalCardController {
     /// Free Mode: approvals stay in the terminal and the card never shows.
     var enabled = true { didSet { if enabled != oldValue { update() } } }
 
+    /// The notch island shows requests itself; the card then opens only via `showDetails()`.
+    var suppressed = false { didSet { if suppressed != oldValue { update() } } }
+    private var detailsFor: String?
+
+    /// Island "Details": show the full card for the current request.
+    func showDetails() {
+        guard let request = oldest?.1 else { return }
+        detailsFor = request.id
+        update()
+        reposition()
+    }
+
+    private var hiddenByIsland: Bool {
+        suppressed && (model.item == nil || detailsFor != model.item?.request.id)
+    }
+
     func update() {
         let pending = sessions.state.pendingRequests
         guard enabled, let (session, request) = oldest else {
             model.item = nil
             model.denyMessage = ""
+            detailsFor = nil
             panel.orderOut(nil)
             return
         }
@@ -170,13 +187,23 @@ final class ApprovalCardController {
         model.item = .init(session: session, request: request, presentation: RequestPresentation(request))
         model.total = pending.count
         model.position = 1
+        if hiddenByIsland {
+            panel.orderOut(nil)
+            return
+        }
         if changed || !panel.isVisible { show() }
     }
 
     /// Re-anchors (e.g. after the studio was shown, hidden or moved).
     func reposition() {
-        guard model.item != nil else { return }
+        guard model.item != nil, !hiddenByIsland else { return }
         show()
+    }
+
+    /// Island buttons: answers a specific request with the reason typed on the card, if any.
+    func answer(requestID: String, _ decision: BridgeDecision) {
+        let message = model.item?.request.id == requestID ? model.denyMessage : ""
+        answer(requestID, decision, message)
     }
 
     /// Hotkey path: answers the oldest request even if the card is hidden.

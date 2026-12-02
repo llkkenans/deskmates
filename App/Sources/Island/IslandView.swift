@@ -1,0 +1,442 @@
+import DeskmatesCore
+import SwiftUI
+
+struct IslandView: View {
+    let model: IslandModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let mode = model.mode
+        let size = model.bodySize(mode)
+        let radii = model.radii(mode)
+        let shape = NotchShape(topRadius: radii.top, bottomRadius: radii.bottom)
+        let open = mode == .expanded || mode == .approval
+        let glow: Color = mode == .approval ? IslandPalette.waiting : .white
+
+        ZStack(alignment: .top) {
+            switch mode {
+            case .hidden:
+                Color.clear
+            case .compact:
+                IslandCompactView(model: model)
+                    .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.12)),
+                                            removal: .opacity.animation(.easeIn(duration: 0.1))))
+            case .expanded:
+                IslandListView(model: model)
+                    .transition(.asymmetric(insertion: .identity,
+                                            removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                                                .animation(.easeIn(duration: 0.14))))
+            case .approval:
+                if let pending = model.pending {
+                    IslandApprovalView(model: model, pending: pending)
+                        .id(pending.request.id)
+                        .transition(.asymmetric(insertion: .identity,
+                                                removal: .opacity.animation(.easeIn(duration: 0.14))))
+                }
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .padding(.horizontal, radii.top)
+        .background(shape.fill(.black))
+        .clipShape(shape)
+        .contentShape(shape)
+        .onTapGesture { model.expand() }
+        // Shadows only while open: a blurred shadow redraws on every character frame.
+        .modifier(IslandShadow(open: open, approval: mode == .approval, glow: glow))
+        // Soft open: breath in, springy release, glow swell.
+        .keyframeAnimator(initialValue: IslandMotion.Stretch(), trigger: model.openCount) { view, value in
+            view
+                .scaleEffect(x: reduceMotion ? 1 : value.x, y: reduceMotion ? 1 : value.y, anchor: .top)
+                .modifier(IslandGlowSwell(amount: value.glow, color: glow))
+        } keyframes: { _ in
+            IslandMotion.open()
+        }
+        .keyframeAnimator(initialValue: IslandMotion.Pulse(), trigger: model.pulseCount) { view, value in
+            view.scaleEffect(value.scale, anchor: .top)
+        } keyframes: { _ in
+            IslandMotion.pulse()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .environment(\.colorScheme, .dark)
+        .onAppear { model.reduceMotion = reduceMotion }
+        .onChange(of: reduceMotion) { _, value in model.reduceMotion = value }
+    }
+}
+
+private struct IslandShadow: ViewModifier {
+    let open: Bool
+    let approval: Bool
+    let glow: Color
+
+    func body(content: Content) -> some View {
+        if open {
+            content
+                .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
+                .shadow(color: glow.opacity(approval ? 0.25 : 0), radius: 30, y: 6)
+        } else {
+            content
+        }
+    }
+}
+
+private struct IslandGlowSwell: ViewModifier {
+    let amount: Double
+    let color: Color
+
+    func body(content: Content) -> some View {
+        if amount > 0.01 {
+            content.shadow(color: color.opacity(0.4 * amount), radius: 40, y: 8)
+        } else {
+            content
+        }
+    }
+}
+
+enum IslandPalette {
+    static let waiting = Color(red: 1.0, green: 0.62, blue: 0.2)
+    static let working = Color(red: 0.42, green: 0.86, blue: 0.5)
+    static let error = Color(red: 1.0, green: 0.36, blue: 0.36)
+    static let calm = Color.white.opacity(0.55)
+
+    static func color(_ mood: Mood) -> Color {
+        switch mood {
+        case .waiting: waiting
+        case .error: error
+        case .working, .thinking: working
+        case .done: Color(red: 0.55, green: 0.75, blue: 1.0)
+        case .idle, .sleeping: calm
+        }
+    }
+}
+
+// MARK: - Characters
+
+/// One session's pixel character. The frames are swapped straight on a CALayer by
+/// `IslandSpriteTicker`, so animation never re-runs SwiftUI layout.
+struct IslandCharacter: View {
+    let model: IslandModel
+    let session: Session
+    let height: CGFloat
+
+    var body: some View {
+        let variant = model.variant(of: session)
+        let still = model.frame(session, variant, 0)
+        let aspect = still.map { CGFloat($0.width) / CGFloat(max(1, $0.height)) } ?? 0.75
+        IslandSpriteRepresentable(provider: { [model, session] elapsed in model.frame(session, variant, elapsed) },
+                                  since: session.lastEventAt)
+            .frame(width: height * aspect, height: height)
+    }
+}
+
+private struct IslandSpriteRepresentable: NSViewRepresentable {
+    let provider: (TimeInterval) -> CGImage?
+    let since: Date
+
+    func makeNSView(context: Context) -> IslandSpriteView {
+        let view = IslandSpriteView()
+        IslandSpriteTicker.shared.register(view)
+        return view
+    }
+
+    func updateNSView(_ view: IslandSpriteView, context: Context) {
+        view.provider = provider
+        view.since = since
+        view.redraw()
+    }
+}
+
+final class IslandSpriteView: NSView {
+    var provider: (TimeInterval) -> CGImage? = { _ in nil }
+    var since = Date()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.magnificationFilter = .nearest
+        layer?.contentsGravity = .resizeAspect
+        layer?.actions = ["contents": NSNull()]
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func redraw() {
+        layer?.contents = provider(max(0, Date().timeIntervalSince(since)))
+    }
+}
+
+/// One 8 Hz timer for every island character, running only while someone is busy.
+@MainActor
+final class IslandSpriteTicker {
+    static let shared = IslandSpriteTicker()
+    private let views = NSHashTable<IslandSpriteView>.weakObjects()
+    private var timer: Timer?
+
+    var running = false {
+        didSet {
+            guard running != oldValue else { return }
+            timer?.invalidate()
+            timer = nil
+            guard running else { return }
+            timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 8, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+            timer?.tolerance = 0.02
+        }
+    }
+
+    func register(_ view: IslandSpriteView) { views.add(view) }
+
+    private func tick() {
+        for view in views.allObjects where view.window != nil { view.redraw() }
+    }
+}
+
+// MARK: - Compact
+
+struct IslandCompactView: View {
+    let model: IslandModel
+
+    var body: some View {
+        let shown = Array(model.sessions.prefix(3))
+        HStack(spacing: 0) {
+            HStack(spacing: -4) {
+                ForEach(shown) { session in
+                    IslandCharacter(model: model, session: session, height: model.notch.height - 6)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .frame(width: model.wing, alignment: .leading)
+            .padding(.leading, 6)
+            Spacer(minLength: model.notch.width)
+            IslandStatus(model: model)
+                .frame(width: model.wing, alignment: .trailing)
+                .padding(.trailing, 8)
+        }
+        .frame(height: model.notch.height)
+    }
+}
+
+/// Right wing: the most urgent thing at a glance.
+struct IslandStatus: View {
+    let model: IslandModel
+    @State private var blink = false
+
+    var body: some View {
+        let mood = Mood.aggregate(model.sessions) ?? .idle
+        let busy = model.sessions.filter { [.working, .thinking].contains($0.state.mood) }.count
+        HStack(spacing: 5) {
+            switch mood {
+            case .sleeping:
+                Text("zz").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(IslandPalette.calm)
+            case .done where busy == 0:
+                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(IslandPalette.color(.done))
+            default:
+                Circle()
+                    .fill(IslandPalette.color(mood))
+                    .frame(width: 7, height: 7)
+                    .opacity(mood == .waiting && blink ? 0.3 : 1)
+                    .animation(mood == .waiting ? .easeInOut(duration: 0.6).repeatForever() : .default, value: blink)
+                    .onAppear { blink = true }
+                Text("\(busy > 0 ? busy : model.sessions.count)")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white.opacity(busy > 0 ? 0.9 : 0.5))
+                    .contentTransition(.numericText())
+            }
+        }
+    }
+}
+
+// MARK: - Expanded list
+
+struct IslandListView: View {
+    let model: IslandModel
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ForEach(Array(model.sessions.prefix(IslandModel.maxRows).enumerated()), id: \.element.id) { index, session in
+                IslandRow(model: model, session: session)
+                    .islandReveal(delay: 0.04 + Double(index) * 0.035)
+            }
+        }
+        .padding(.top, model.notch.height + 10)
+        .padding(.horizontal, 14)
+    }
+}
+
+struct IslandRow: View {
+    let model: IslandModel
+    let session: Session
+    @State private var hovered = false
+
+    var body: some View {
+        let color = IslandPalette.color(session.state.mood)
+        Button { model.jump(session) } label: {
+            HStack(spacing: 10) {
+                IslandCharacter(model: model, session: session, height: 30)
+                    .frame(width: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(session.projectName)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                    Text("\(session.agent == .claude ? "Claude Code" : "Codex") · \(session.state.label)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Circle().fill(color).frame(width: 7, height: 7)
+                Image(systemName: "arrow.up.forward.app")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(hovered ? 0.9 : 0.35))
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 40)
+            .background(.white.opacity(hovered ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .help("Bring this session's terminal to the front")
+    }
+}
+
+// MARK: - Approval
+
+struct IslandApprovalView: View {
+    let model: IslandModel
+    let pending: IslandModel.Pending
+    /// Allow / Deny take clicks only after the island has settled, so a click meant for
+    /// something else cannot land on a request that just popped up under the pointer.
+    @State private var armed = false
+    static let armDelay = 0.8
+
+    var body: some View {
+        let p = pending.presentation
+        VStack(alignment: .leading, spacing: 10) {
+            // Header row hugs the notch: character on the left wing, count on the right.
+            HStack(alignment: .center) {
+                IslandCharacter(model: model, session: pending.session, height: 34)
+                    .frame(width: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(p.toolName)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("\(pending.session.agent == .claude ? "Claude Code" : "Codex") · \(pending.session.projectName)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+                Spacer()
+                if model.pendingTotal > 1 {
+                    Text("1 of \(model.pendingTotal)")
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+            }
+            .islandReveal(delay: 0.04)
+
+            VStack(alignment: .leading, spacing: 4) {
+                if let subject = p.subject {
+                    Text(subject)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+                Text(p.body)
+                    .lineLimit(3)
+                    .truncationMode(.tail)
+                    .foregroundStyle(.white.opacity(0.92))
+            }
+            .font(.system(size: 11.5, design: .monospaced))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(9)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .islandReveal(delay: 0.08)
+
+            buttons(p)
+                .islandReveal(delay: 0.12)
+        }
+        .padding(.top, model.notch.height + 8)
+        .padding(.horizontal, 16)
+        .task(id: pending.request.id) {
+            armed = false
+            try? await Task.sleep(for: .seconds(Self.armDelay))
+            if !Task.isCancelled { armed = true }
+        }
+    }
+
+    @ViewBuilder
+    private func buttons(_ p: RequestPresentation) -> some View {
+        HStack(spacing: 8) {
+            IslandButton(title: "Terminal", style: .quiet) { model.jump(pending.session) }
+            if model.approvalsInApp {
+                IslandButton(title: "Details", style: .quiet) { model.showDetails() }
+            }
+            if let danger = p.danger {
+                Label(danger, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(IslandPalette.error)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if model.approvalsInApp {
+                IslandButton(title: "Deny", style: .secondary, enabled: armed) { model.answer(pending.request.id, .deny) }
+                IslandButton(title: "Allow", style: p.danger == nil ? .primary : .danger, enabled: armed) {
+                    model.answer(pending.request.id, .allow)
+                }
+            } else {
+                Text("Answer in the terminal")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.55))
+            }
+        }
+    }
+}
+
+struct IslandButton: View {
+    enum Style { case primary, secondary, quiet, danger }
+    let title: String
+    let style: Style
+    var enabled = true
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button { if enabled { action() } } label: {
+            Text(title)
+                .font(.system(size: 12, weight: style == .quiet ? .medium : .semibold))
+                .padding(.horizontal, style == .quiet ? 10 : 16)
+                .frame(height: 28)
+                .foregroundStyle(foreground)
+                .background(background, in: Capsule())
+                .contentShape(Capsule())
+                .scaleEffect(hovered ? 1.04 : 1)
+                .animation(.spring(duration: 0.25, bounce: 0.4), value: hovered)
+                .opacity(enabled ? 1 : 0.45)
+                .animation(.easeOut(duration: 0.2), value: enabled)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(enabled)
+        .onHover { hovered = $0 }
+    }
+
+    private var foreground: Color {
+        switch style {
+        case .primary: .black
+        case .secondary: .white
+        case .quiet: .white.opacity(hovered ? 0.95 : 0.65)
+        case .danger: .white
+        }
+    }
+
+    private var background: Color {
+        switch style {
+        case .primary: .white.opacity(hovered ? 1 : 0.92)
+        case .secondary: .white.opacity(hovered ? 0.22 : 0.14)
+        case .quiet: .white.opacity(hovered ? 0.1 : 0)
+        case .danger: IslandPalette.error.opacity(hovered ? 0.95 : 0.8)
+        }
+    }
+}

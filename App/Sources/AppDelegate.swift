@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var bridge: BridgeServer?
     private var menuBar: MenuBarController?
     private var studio: StudioController?
+    private var island: IslandController?
     private var approvalCard: ApprovalCardController?
     private var characterCard: CharacterCardController?
     private var hotKeys: HotKeys?
@@ -32,14 +33,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HelperInstaller.refreshIfInstalled()
         let studio = StudioController(sessions: sessions, library: SpriteLibrary())
         self.studio = studio
+        let focuser = focuser
+        let island = IslandController(
+            sessions: sessions, studio: studio,
+            answer: { [weak self] id, decision in self?.approvalCard?.answer(requestID: id, decision) },
+            jump: { session in if !focuser.focus(session) { NSSound.beep() } },
+            showDetails: { [weak self] in self?.approvalCard?.showDetails() })
+        self.island = island
         settingsWindow = SettingsWindowController(context: SettingsContext(
-            hooks: hooks, studio: studio, license: license, sounds: sounds, updater: updater,
+            hooks: hooks, studio: studio, island: island, license: license, sounds: sounds, updater: updater,
             navigation: settingsNavigation,
             applyDock: { [weak self] in
                 AppPreferences.applyDockPolicy()
                 // Switching policy can drop the window behind others; bring Settings back.
                 DispatchQueue.main.async { self?.settingsWindow?.show() }
-            }))
+            },
+            applyIsland: { [weak self] in self?.applyEntitlement() }))
         let license = license
         let recap = RecapWindowController(studio: studio, today: { [weak self] in self?.stats.today() ?? [:] },
                                           watermark: { !license.features.recapWithoutWatermark })
@@ -77,7 +86,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.studio?.sessionsChanged()
             self.approvalCard?.update()
             self.characterCard?.update()
-            self.notifier.update(pending: self.pendingWithSessions, studioVisible: self.studio?.isVisible == true)
+            self.island?.update()
+            self.notifier.update(pending: self.pendingWithSessions,
+                                 studioVisible: self.studio?.isVisible == true || self.island?.isShowing == true)
         }
         log.info("Deskmates launched")
         #if DEBUG
@@ -149,6 +160,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         studio?.sessionLimit = features.multipleSessions ? nil : 1
         studio?.allowCharacterSelection = features.characterSelection
         approvalCard?.enabled = features.approvals
+        island?.approvalsInApp = features.approvals
+        approvalCard?.suppressed = island?.handlesApprovals == true
         notifier.approvalsInApp = features.approvals
         if features.hotkeys {
             if hotKeys == nil, let card = approvalCard, let studio {

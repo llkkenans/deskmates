@@ -89,7 +89,7 @@ final class StudioController: NSObject, NSMenuDelegate {
         studioView?.update(sessions: shownSessions)
     }
 
-    private var shownSessions: [Session] {
+    var shownSessions: [Session] {
         let all = sessions.state.sessions
         guard let sessionLimit else { return all }
         return Array(all.prefix(sessionLimit))

@@ -18,12 +18,15 @@ final class SettingsNavigation {
 struct SettingsContext {
     let hooks: HookManager
     let studio: StudioController
+    let island: IslandController
     let license: LicenseController
     let sounds: SoundPlayer
     let updater: Updater
     let navigation: SettingsNavigation
     /// Show in Dock changed.
     let applyDock: () -> Void
+    /// Notch island switched on or off.
+    let applyIsland: () -> Void
 }
 
 struct SettingsView: View {
@@ -63,6 +66,8 @@ struct GeneralSettingsView: View {
     @AppStorage("studio.alwaysOnTop") private var alwaysOnTop = true
     @AppStorage("studio.sticker") private var sticker = false
     @AppStorage(PrefKey.notifications) private var notifications = true
+    @AppStorage(IslandPreferences.enabledKey) private var islandEnabled = true
+    @State private var otherIslandRunning = IslandPreferences.otherIslandRunning
     @AppStorage(PrefKey.soundsEnabled) private var soundsEnabled = false
     @AppStorage(PrefKey.soundsVolume) private var volume = 0.5
 
@@ -94,6 +99,24 @@ struct GeneralSettingsView: View {
                 Toggle("Sticker mode (no window background)", isOn: $sticker)
                     .onChange(of: sticker) { context.studio.setSticker(sticker) }
             }
+
+            Section("Notch") {
+                Toggle("Show deskmates in the notch", isOn: $islandEnabled)
+                    .onChange(of: islandEnabled) {
+                        context.island.enabled = islandEnabled
+                        context.applyIsland()
+                    }
+                Text("Your sessions sit next to the notch. Hover to see them all; approval requests open there with Allow and Deny.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if islandEnabled && otherIslandRunning {
+                    Label("DynamicIsland is running too. Both draw on the notch, so quit one of them.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+            .onAppear { otherIslandRunning = IslandPreferences.otherIslandRunning }
 
             Section("Alerts") {
                 Toggle("Notify me when an agent needs approval and the studio is hidden", isOn: $notifications)
