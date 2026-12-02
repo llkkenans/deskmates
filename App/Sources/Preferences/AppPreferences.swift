@@ -16,13 +16,14 @@ enum PrefKey {
 enum AppPreferences {
     private static let defaults = UserDefaults.standard
 
-    static var showInDock: Bool { defaults.bool(forKey: PrefKey.showInDock) }
+    /// On by default: the app shows a Dock icon unless the user turns it off.
+    static var showInDock: Bool { defaults.object(forKey: PrefKey.showInDock) as? Bool ?? true }
 
     static func isEnabled(_ agent: Deskmates.Agent) -> Bool {
         defaults.object(forKey: PrefKey.agentEnabled(agent)) as? Bool ?? true
     }
 
-    /// Dock icon on/off. Menu bar only (LSUIElement) is the default.
+    /// Dock icon on/off. The bundle starts as LSUIElement; this switches to a regular app.
     static func applyDockPolicy() {
         NSApp.setActivationPolicy(showInDock ? .regular : .accessory)
     }

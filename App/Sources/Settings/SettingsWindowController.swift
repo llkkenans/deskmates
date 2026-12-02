@@ -18,7 +18,7 @@ final class SettingsWindowController {
             let host = NSHostingController(rootView: SettingsView(context: context, navigation: context.navigation)
                 .frame(minWidth: 580, idealWidth: 620, minHeight: 600, idealHeight: 660))
             let window = NSWindow(contentViewController: host)
-            window.title = "Deskmates Settings"
+            window.title = String(localized: "Deskmates Settings")
             window.styleMask.insert(.resizable)
             window.styleMask.insert(.fullSizeContentView)
             window.titlebarAppearsTransparent = true

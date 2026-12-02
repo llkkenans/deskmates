@@ -16,7 +16,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// Session rows live between the header and this separator.
     private let sessionsEnd = NSMenuItem.separator()
     private var currentMood: Mood??
-    private let todayItem = NSMenuItem(title: "Today", action: nil, keyEquivalent: "")
+    private let todayItem = NSMenuItem(title: String(localized: "Today"), action: nil, keyEquivalent: "")
     private let licenseItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let today: () -> [Deskmates.Agent: DayStats]
     private let licenseLine: () -> String?
@@ -76,7 +76,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
         todayItem.submenu = NSMenu()
         menu.addItem(todayItem)
-        let recapItem = NSMenuItem(title: "Today's Recap Card…", action: #selector(openRecap), keyEquivalent: "r")
+        let recapItem = NSMenuItem(title: String(localized: "Today's Recap Card…"), action: #selector(openRecap), keyEquivalent: "r")
         recapItem.target = self
         menu.addItem(recapItem)
         menu.addItem(.separator())
@@ -84,7 +84,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         for item in studio.menuItems() { menu.addItem(item) }
         menu.addItem(.separator())
 
-        let logItem = NSMenuItem(title: "Event Log…", action: #selector(openEventLog), keyEquivalent: "l")
+        let logItem = NSMenuItem(title: String(localized: "Event Log…"), action: #selector(openEventLog), keyEquivalent: "l")
         logItem.target = self
         menu.addItem(logItem)
 
@@ -96,11 +96,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(updatesItem)
 
-        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: String(localized: "Settings…"), action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let quit = NSMenuItem(title: "Quit Deskmates",
+        let quit = NSMenuItem(title: String(localized: "Quit Deskmates"),
                               action: #selector(NSApplication.terminate(_:)),
                               keyEquivalent: "q")
         quit.target = NSApp
@@ -122,11 +122,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     private func headerTitle(count: Int) -> String {
-        if eventLog.bridgeStatus != "Listening" { return "Bridge: \(eventLog.bridgeStatus)" }
+        if eventLog.bridgeStatus != "Listening" { return String(localized: "Bridge: \(eventLog.bridgeStatus.loc)") }
         switch count {
-        case 0: return "No agent sessions"
-        case 1: return "1 session"
-        default: return "\(count) sessions"
+        case 0: return String(localized: "No agent sessions")
+        case 1: return String(localized: "1 session")
+        default: return String(localized: "\(count) sessions")
         }
     }
 
@@ -141,7 +141,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             string: "  \(agent)",
             attributes: [.font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize),
                          .foregroundColor: NSColor.secondaryLabelColor]))
-        var status = session.state.label
+        var status = session.state.label.loc
         if case .working = session.state, let detail = session.currentToolDetail ?? session.currentTool {
             status += " · " + Self.oneLine(detail, limit: 48)
         } else if case .waiting(let request) = session.state, request.actionable,
@@ -170,11 +170,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if let cwd = session.cwd {
             info((cwd as NSString).abbreviatingWithTildeInPath)
         }
-        if let terminal = session.terminal.displayName { info("Terminal: \(terminal)") }
-        info("Started \(session.startedAt.formatted(date: .omitted, time: .shortened))")
+        if let terminal = session.terminal.displayName { info(String(localized: "Terminal: \(terminal)")) }
+        info(String(localized: "Started \(session.startedAt.formatted(date: .omitted, time: .shortened))"))
         if !session.pendingRequests.isEmpty {
             let n = session.pendingRequests.count
-            info("\(n) approval\(n == 1 ? "" : "s") pending")
+            info(n == 1 ? String(localized: "1 approval pending") : String(localized: "\(n) approvals pending"))
         }
         if let message = session.lastAssistantMessage, !message.isEmpty {
             sub.addItem(.separator())
@@ -207,10 +207,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let stats = today()
         let total = stats.values.reduce(DayStats(), +)
         if total.isEmpty {
-            todayItem.title = "Today: nothing yet"
+            todayItem.title = String(localized: "Today: nothing yet")
         } else {
-            var title = "Today: \(DurationText.short(total.agentSeconds)) agent time"
-            if total.waitingForMeSeconds >= 1 { title += " · waited \(DurationText.short(total.waitingForMeSeconds)) for you" }
+            var title = String(localized: "Today: \(DurationText.short(total.agentSeconds)) agent time")
+            if total.waitingForMeSeconds >= 1 { title += String(localized: " · waited \(DurationText.short(total.waitingForMeSeconds)) for you") }
             todayItem.title = title
         }
         let sub = todayItem.submenu ?? NSMenu()
@@ -223,13 +223,13 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             sub.addItem(item)
         }
         let agents = Deskmates.Agent.allCases.filter { stats[$0].map { !$0.isEmpty } ?? false }
-        if agents.isEmpty { line("No agent activity today", indent: 0) }
+        if agents.isEmpty { line(String(localized: "No agent activity today"), indent: 0) }
         for agent in agents {
             guard let s = stats[agent] else { continue }
             if sub.numberOfItems > 0 { sub.addItem(.separator()) }
             line(agent.displayName, indent: 0)
-            line("Working \(DurationText.short(s.workingSeconds)) · thinking \(DurationText.short(s.thinkingSeconds))")
-            line("Waited for you \(DurationText.short(s.waitingForMeSeconds)) · longest \(DurationText.short(s.longestWaitSeconds))")
+            line(String(localized: "Working \(DurationText.short(s.workingSeconds)) · thinking \(DurationText.short(s.thinkingSeconds))"))
+            line(String(localized: "Waited for you \(DurationText.short(s.waitingForMeSeconds)) · longest \(DurationText.short(s.longestWaitSeconds))"))
             line("Approvals: \(s.approvalsAllowed) allowed · \(s.approvalsDenied) denied")
             line("Sessions: \(s.sessions)")
         }

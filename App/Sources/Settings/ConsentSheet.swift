@@ -13,8 +13,8 @@ struct ConsentSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(isInstall ? "Add Deskmates hooks to \(proposal.agent.displayName)?"
-                               : "Remove Deskmates hooks from \(proposal.agent.displayName)?")
+                (isInstall ? Text("Add Deskmates hooks to \(proposal.agent.displayName)?")
+                           : Text("Remove Deskmates hooks from \(proposal.agent.displayName)?"))
                     .font(.title3.weight(.semibold))
                 Text(explanation)
                     .foregroundStyle(.secondary)
@@ -53,7 +53,7 @@ struct ConsentSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
-                Button(isInstall ? "Install" : "Remove", action: onConfirm)
+                Button(isInstall ? String(localized: "Install") : String(localized: "Remove"), action: onConfirm)
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -64,8 +64,8 @@ struct ConsentSheet: View {
     private var explanation: String {
         let events = HookConfig.events(for: proposal.agent).count
         return isInstall
-            ? "Deskmates adds \(events) hook entries so it can see what \(proposal.agent.displayName) is doing and answer permission requests when you ask it to. It never approves anything on its own."
-            : "Only the entries that point to deskmates-hook are removed. Everything else stays."
+            ? String(localized: "Deskmates adds \(events) hook entries so it can see what \(proposal.agent.displayName) is doing and answer permission requests when you ask it to. It never approves anything on its own.")
+            : String(localized: "Only the entries that point to deskmates-hook are removed. Everything else stays.")
     }
 }
 
@@ -119,7 +119,7 @@ private struct DiffView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(background(line.kind))
                     case .fold(_, let count):
-                        Text("\(count) unchanged line\(count == 1 ? "" : "s")")
+                        Text(count == 1 ? String(localized: "1 unchanged line") : String(localized: "\(count) unchanged lines"))
                             .foregroundStyle(.tertiary)
                             .padding(.horizontal, 26)
                             .padding(.vertical, 3)

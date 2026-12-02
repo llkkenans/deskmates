@@ -16,7 +16,8 @@ enum IslandPreferences {
 }
 
 /// Owns the notch panel: keeps it on the built-in screen, feeds it sessions, and lets it take
-/// the mouse only while the pointer is over the island. Nothing runs while no session exists.
+/// the mouse only while the pointer is over the island. With no sessions it draws nothing but
+/// still watches the pointer, so moving onto the notch opens it.
 @MainActor
 final class IslandController {
     private let sessions: SessionStore
@@ -86,13 +87,9 @@ final class IslandController {
         model.update(sessions: visible, pending: pending, total: requests.count)
         IslandSpriteTicker.shared.running = model.mode != .hidden && model.hasMotion
 
-        if model.mode == .hidden {
-            stopTracking()
-            panel?.ignoresMouseEvents = true
-        } else {
-            showPanel()
-            startTracking()
-        }
+        showPanel()
+        startTracking()
+        if model.mode == .hidden { panel?.ignoresMouseEvents = true }
     }
 
     // MARK: Panel

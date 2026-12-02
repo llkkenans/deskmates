@@ -57,9 +57,9 @@ final class StudioController: NSObject, NSMenuDelegate {
     private var panel: StudioPanel?
     private var studioView: StudioView?
 
-    private let toggleItem = NSMenuItem(title: "Show Studio", action: nil, keyEquivalent: "")
-    private let studioMenuItem = NSMenuItem(title: "Studio", action: nil, keyEquivalent: "")
-    private let charactersMenuItem = NSMenuItem(title: "Characters", action: nil, keyEquivalent: "")
+    private let toggleItem = NSMenuItem(title: String(localized: "Show Studio"), action: nil, keyEquivalent: "")
+    private let studioMenuItem = NSMenuItem(title: String(localized: "Studio"), action: nil, keyEquivalent: "")
+    private let charactersMenuItem = NSMenuItem(title: String(localized: "Characters"), action: nil, keyEquivalent: "")
 
     /// A character was clicked (session, its rect on screen).
     var onActorClick: ((SessionID, NSRect) -> Void)?
@@ -259,17 +259,17 @@ final class StudioController: NSObject, NSMenuDelegate {
     }
 
     private func fillStudioMenu(_ menu: NSMenu) {
-        let top = NSMenuItem(title: "Always on Top", action: #selector(toggleOnTop), keyEquivalent: "")
+        let top = NSMenuItem(title: String(localized: "Always on Top"), action: #selector(toggleOnTop), keyEquivalent: "")
         top.target = self
         top.state = StudioPreferences.alwaysOnTop ? .on : .off
         menu.addItem(top)
-        let sticker = NSMenuItem(title: "Sticker Mode", action: #selector(toggleSticker), keyEquivalent: "")
+        let sticker = NSMenuItem(title: String(localized: "Sticker Mode"), action: #selector(toggleSticker), keyEquivalent: "")
         sticker.target = self
         sticker.state = StudioPreferences.sticker ? .on : .off
         menu.addItem(sticker)
         menu.addItem(.separator())
         for scale in [2, 3, 4] {
-            let item = NSMenuItem(title: "\(scale)× Size", action: #selector(scaleFromMenu(_:)), keyEquivalent: "")
+            let item = NSMenuItem(title: String(localized: "\(scale)× Size"), action: #selector(scaleFromMenu(_:)), keyEquivalent: "")
             item.target = self
             item.tag = scale
             item.state = StudioPreferences.scale == scale ? .on : .off
@@ -295,20 +295,20 @@ final class StudioController: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
         if !allowCharacterSelection {
-            let note = NSMenuItem(title: "Choosing characters is a Pro feature", action: nil, keyEquivalent: "")
+            let note = NSMenuItem(title: String(localized: "Choosing characters is a Pro feature"), action: nil, keyEquivalent: "")
             note.isEnabled = false
             menu.addItem(note)
         }
-        let open = NSMenuItem(title: "Open Characters Folder", action: #selector(openFolder), keyEquivalent: "")
+        let open = NSMenuItem(title: String(localized: "Open Characters Folder"), action: #selector(openFolder), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
-        let reload = NSMenuItem(title: "Reload Characters", action: #selector(reloadCharacters), keyEquivalent: "")
+        let reload = NSMenuItem(title: String(localized: "Reload Characters"), action: #selector(reloadCharacters), keyEquivalent: "")
         reload.target = self
         menu.addItem(reload)
         if !library.problems.isEmpty {
             menu.addItem(.separator())
             for problem in library.problems.prefix(5) {
-                let item = NSMenuItem(title: "⚠︎ " + problem, action: nil, keyEquivalent: "")
+                let item = NSMenuItem(title: "⚠︎ " + problem.loc, action: nil, keyEquivalent: "")
                 item.isEnabled = false
                 menu.addItem(item)
             }

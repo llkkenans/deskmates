@@ -14,7 +14,7 @@ final class RecapWindowController: NSObject {
 
     private var window: NSWindow?
     private let imageView = NSImageView()
-    private let shareButton = NSButton(title: "Share…", target: nil, action: nil)
+    private let shareButton = NSButton(title: String(localized: "Share…"), target: nil, action: nil)
     private var png: Data?
     private var day = ""
 
@@ -64,7 +64,7 @@ final class RecapWindowController: NSObject {
         imageView.setAccessibilityLabel("Today's recap card")
 
         func button(_ title: String, _ action: Selector, key: String = "") -> NSButton {
-            let b = NSButton(title: title, target: self, action: action)
+            let b = NSButton(title: title.loc, target: self, action: action)
             b.keyEquivalent = key
             b.bezelStyle = .rounded
             return b
@@ -106,7 +106,7 @@ final class RecapWindowController: NSObject {
 
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable],
                               backing: .buffered, defer: false)
-        window.title = "Today's Recap"
+        window.title = String(localized: "Today's Recap")
         window.contentView = content
         window.isReleasedWhenClosed = false
         window.setFrameAutosaveName("DeskmatesRecap")

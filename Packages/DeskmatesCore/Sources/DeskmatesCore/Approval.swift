@@ -73,10 +73,10 @@ public enum DangerCheck {
         let text = command.lowercased()
         let words = text.split(whereSeparator: { " \t\n;&|()`$".contains($0) }).map(String.init)
 
-        if words.contains("sudo") { return "Runs with administrator rights (sudo)." }
-        if words.contains("rm") || words.contains("rmdir") { return "Deletes files (rm)." }
-        if pipesIntoShell(text) { return "Downloads a script and runs it." }
-        if isForcePush(words) { return "Force-pushes and can overwrite remote history." }
+        if words.contains("sudo") { return String(localized: "Runs with administrator rights (sudo).", bundle: .main) }
+        if words.contains("rm") || words.contains("rmdir") { return String(localized: "Deletes files (rm).", bundle: .main) }
+        if pipesIntoShell(text) { return String(localized: "Downloads a script and runs it.", bundle: .main) }
+        if isForcePush(words) { return String(localized: "Force-pushes and can overwrite remote history.", bundle: .main) }
         return nil
     }
 

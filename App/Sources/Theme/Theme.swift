@@ -14,10 +14,10 @@ enum ThemePalette: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .mono: "Mono"
-        case .gold: "Gold"
-        case .sea: "Sea"
-        case .rose: "Rose"
+        case .mono: String(localized: "Mono")
+        case .gold: String(localized: "Gold")
+        case .sea: String(localized: "Sea")
+        case .rose: String(localized: "Rose")
         }
     }
 

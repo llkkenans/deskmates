@@ -127,11 +127,11 @@ public enum LicenseError: Error, Equatable, Sendable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .notConfigured: "Licensing is not set up in this build yet."
-        case .invalidKey: "This license key was not found. Check for typos."
-        case .notPermitted(let detail): detail.isEmpty ? "This key cannot be activated on another Mac." : detail
-        case .unreachable(let detail): "Could not reach the license server (\(detail)). Try again when you are online."
-        case .unexpected(let code): "The license server answered with an unexpected status (\(code))."
+        case .notConfigured: String(localized: "Licensing is not set up in this build yet.", bundle: .main)
+        case .invalidKey: String(localized: "This license key was not found. Check for typos.", bundle: .main)
+        case .notPermitted(let detail): detail.isEmpty ? String(localized: "This key cannot be activated on another Mac.", bundle: .main) : detail
+        case .unreachable(let detail): String(localized: "Could not reach the license server (\(detail)). Try again when you are online.", bundle: .main)
+        case .unexpected(let code): String(localized: "The license server answered with an unexpected status (\(code)).", bundle: .main)
         }
     }
 }

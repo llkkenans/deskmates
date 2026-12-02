@@ -14,7 +14,7 @@ final class EventLogWindowController {
         if window == nil {
             let host = NSHostingController(rootView: EventLogView(log: log))
             let window = NSWindow(contentViewController: host)
-            window.title = "Event Log"
+            window.title = String(localized: "Event Log")
             window.setContentSize(NSSize(width: 820, height: 520))
             window.styleMask.insert([.resizable, .miniaturizable])
             window.isReleasedWhenClosed = false

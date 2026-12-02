@@ -90,12 +90,12 @@ struct RecapRenderer {
     }
 
     private func drawHeader() {
-        draw(NSAttributedString(string: "My day with the agents",
+        draw(NSAttributedString(string: String(localized: "My day with the agents"),
                                 attributes: [.font: Self.serif(42), .foregroundColor: Palette.text]), x: 48, y: 34)
         let formatter = DateFormatter()
         // The card is in English, so the date is too, whatever the Mac's region.
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "EEEE, d MMMM yyyy" // "Wednesday, 2 December 2026"
+        formatter.locale = .current
+        formatter.setLocalizedDateFormatFromTemplate("EEEEdMMMMyyyy") // "Wednesday, 2 December 2026"
         let day = formatter.string(from: date)
         draw(text(day, size: 20, weight: .medium, color: Palette.secondary), x: 1152, y: 52, alignRight: true)
     }
@@ -113,7 +113,7 @@ struct RecapRenderer {
         NSGraphicsContext.restoreGraphicsState()
 
         guard watermark else { return }
-        let label = text("Made with Deskmates Free", size: 15, weight: .semibold)
+        let label = text(String(localized: "Made with Deskmates Free"), size: 15, weight: .semibold)
         let size = label.size()
         let pill = NSRect(x: rect.maxX - size.width - 36, y: rect.maxY - size.height - 28,
                           width: size.width + 24, height: size.height + 12)
@@ -151,7 +151,7 @@ struct RecapRenderer {
             draw(text(agent.displayName, size: 20, weight: .bold), x: box.maxX + 16, y: top + 22)
             draw(text(pick?.name ?? "", size: 14, color: Palette.secondary), x: box.maxX + 16, y: top + 52)
             let time = stats[agent]?.agentSeconds ?? 0
-            draw(text(DurationText.short(time) + " today", size: 14, weight: .medium, color: Palette.text,
+            draw(text(String(localized: "\(DurationText.short(time)) today"), size: 14, weight: .medium, color: Palette.text,
                       monospacedDigits: true), x: box.maxX + 16, y: top + 74)
             x += 336
         }

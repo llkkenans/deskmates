@@ -12,7 +12,7 @@ struct CharacterCardView: View {
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(session.projectName).font(.classicTitle(26))
-                    Text("\(session.agent == .claude ? "Claude Code" : "Codex") · \(session.state.label)")
+                    Text(verbatim: "\(session.agent == .claude ? "Claude Code" : "Codex") · \(session.state.label.loc)")
                         .classicLabel()
                         .opacity(0.7)
                 }
@@ -58,7 +58,7 @@ struct CharacterCardView: View {
 
     private func row(_ title: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(title).font(.caption).opacity(0.65)
+            Text(title.loc).font(.caption).opacity(0.65)
             Text(value)
                 .font(.system(size: 11, design: .monospaced))
                 .lineLimit(2)

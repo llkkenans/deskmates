@@ -70,23 +70,23 @@ public enum SessionState: Codable, Sendable, Equatable {
 
     public var label: String {
         switch self {
-        case .entering: "Arriving"
-        case .idle: "Idle"
-        case .thinking: "Thinking"
+        case .entering: String(localized: "Arriving", bundle: .main)
+        case .idle: String(localized: "Idle", bundle: .main)
+        case .thinking: String(localized: "Thinking", bundle: .main)
         case .working(let kind):
             switch kind {
-            case .terminal: "Running a command"
-            case .typing: "Editing"
-            case .reading: "Reading"
-            case .browsing: "Browsing"
-            case .delegating: "Delegating"
-            case .tool: "Using a tool"
+            case .terminal: String(localized: "Running a command", bundle: .main)
+            case .typing: String(localized: "Editing", bundle: .main)
+            case .reading: String(localized: "Reading", bundle: .main)
+            case .browsing: String(localized: "Browsing", bundle: .main)
+            case .delegating: String(localized: "Delegating", bundle: .main)
+            case .tool: String(localized: "Using a tool", bundle: .main)
             }
-        case .waiting(let request): request.actionable ? "Needs approval" : "Needs you in terminal"
-        case .done: "Done"
-        case .error: "Error"
-        case .sleeping: "Sleeping"
-        case .leaving: "Leaving"
+        case .waiting(let request): request.actionable ? String(localized: "Needs approval", bundle: .main) : String(localized: "Needs you in terminal", bundle: .main)
+        case .done: String(localized: "Done", bundle: .main)
+        case .error: String(localized: "Error", bundle: .main)
+        case .sleeping: String(localized: "Sleeping", bundle: .main)
+        case .leaving: String(localized: "Leaving", bundle: .main)
         }
     }
 }
@@ -159,7 +159,7 @@ public struct Session: Codable, Sendable, Equatable, Identifiable {
     public var agent: Deskmates.Agent { id.agent }
 
     public var projectName: String {
-        guard let cwd, !cwd.isEmpty else { return "Unknown project" }
+        guard let cwd, !cwd.isEmpty else { return String(localized: "Unknown project", bundle: .main) }
         let name = URL(fileURLWithPath: cwd).lastPathComponent
         return name.isEmpty || name == "/" ? cwd : name
     }

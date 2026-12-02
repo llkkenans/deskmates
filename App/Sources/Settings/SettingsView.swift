@@ -166,7 +166,7 @@ struct PalettePicker: View {
 struct GeneralSettingsView: View {
     let context: SettingsContext
 
-    @AppStorage(PrefKey.showInDock) private var showInDock = false
+    @AppStorage(PrefKey.showInDock) private var showInDock = true
     @AppStorage("studio.visible") private var studioVisible = true
     @AppStorage("studio.scale") private var scale = 2
     @AppStorage("studio.alwaysOnTop") private var alwaysOnTop = true
@@ -249,7 +249,7 @@ struct GeneralSettingsView: View {
 
     @ViewBuilder private var loginNote: some View {
         if let loginError {
-            Text(loginError).font(.callout).foregroundStyle(.red)
+            Text(loginError.loc).font(.callout).foregroundStyle(.red)
         } else if loginStatus == .requiresApproval {
             HStack {
                 Text("macOS needs your OK in System Settings > General > Login Items.")
@@ -374,7 +374,7 @@ struct LicenseSettingsView: View {
                     }
                 }
                 if let message = license.message {
-                    Text(message).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(message.loc).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                 }
             } header: {
                 Text("License")
@@ -406,10 +406,10 @@ struct LicenseSettingsView: View {
 
     private func featureRow(_ title: String, free: String, pro: String) -> some View {
         HStack {
-            Text(title)
+            Text(title.loc)
             Spacer()
-            Text(free).foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
-            Text(pro).frame(width: 80, alignment: .trailing)
+            Text(free.loc).foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
+            Text(pro.loc).frame(width: 80, alignment: .trailing)
         }
         .font(.callout)
     }
@@ -424,7 +424,7 @@ private struct UpdatesSection: View {
     var body: some View {
         Section("Updates") {
             if let reason = updater.unavailableReason {
-                Text(reason).foregroundStyle(.secondary)
+                Text(reason.loc).foregroundStyle(.secondary)
             } else {
                 Toggle("Check for updates automatically", isOn: $automatic)
                     .onChange(of: automatic) { updater.automaticallyChecks = automatic }

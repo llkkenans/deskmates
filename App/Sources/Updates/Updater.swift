@@ -44,7 +44,7 @@ final class Updater: NSObject {
 
     /// Menu item; the status menu sets `isEnabled` from `canCheck` each time it opens.
     func menuItem() -> NSMenuItem {
-        let item = NSMenuItem(title: "Check for Updates…", action: #selector(checkFromMenu), keyEquivalent: "")
+        let item = NSMenuItem(title: String(localized: "Check for Updates…"), action: #selector(checkFromMenu), keyEquivalent: "")
         item.target = self
         return item
     }
@@ -54,13 +54,13 @@ final class Updater: NSObject {
     private static func checkLocation() -> String? {
         let path = Bundle.main.bundlePath
         if path.contains("/AppTranslocation/") {
-            return "Move Deskmates to Applications to get updates."
+            return String(localized: "Move Deskmates to Applications to get updates.")
         }
         if path.hasPrefix("/Volumes/") {
-            return "Deskmates is running from the disk image. Drag it to Applications to get updates."
+            return String(localized: "Deskmates is running from the disk image. Drag it to Applications to get updates.")
         }
         #if DEBUG
-        return "Updates are off in debug builds."
+        return String(localized: "Updates are off in debug builds.")
         #else
         return nil
         #endif

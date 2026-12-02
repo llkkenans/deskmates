@@ -31,7 +31,7 @@ struct AgentsSettingsView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 if let result = hooks.lastResult {
-                    Text(result)
+                    Text(result.loc)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
@@ -106,7 +106,7 @@ private struct AgentRow: View {
                 buttons
             }
             if case .problem(let message) = status {
-                Text(message)
+                Text(message.loc)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -132,11 +132,11 @@ private struct AgentRow: View {
 
     private var statusText: String {
         switch status {
-        case .notFound: "\(agent.displayName) not found on this Mac"
-        case .notInstalled: "Hooks not installed"
-        case .installed: agent == .codex ? "Installed – needs trust in Codex /hooks" : "Installed"
-        case .outdated: "Hooks need an update"
-        case .problem: "Cannot read the hook file"
+        case .notFound: String(localized: "\(agent.displayName) not found on this Mac")
+        case .notInstalled: String(localized: "Hooks not installed")
+        case .installed: agent == .codex ? String(localized: "Installed – needs trust in Codex /hooks") : String(localized: "Installed")
+        case .outdated: String(localized: "Hooks need an update")
+        case .problem: String(localized: "Cannot read the hook file")
         }
     }
 

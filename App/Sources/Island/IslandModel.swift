@@ -9,7 +9,7 @@ enum IslandMode: Equatable {
     case hidden
     /// Notch plus tiny characters on the left and a status on the right.
     case compact
-    /// Hovered: the list of sessions.
+    /// Hovered: the list of sessions (or a short "no agents" line).
     case expanded
     /// An agent asks for permission: opens on its own and stays open until answered.
     case approval
@@ -30,8 +30,6 @@ final class IslandModel {
     /// Free Mode: no Allow / Deny here, the island points to the terminal.
     var approvalsInApp = true
     private(set) var isExpanded = false
-    /// Bumped on every open; drives the soft-open keyframes.
-    private(set) var openCount = 0
     /// Bumped when something worth a glance happens.
     private(set) var pulseCount = 0
     var notch = CGSize(width: 185, height: 32)
@@ -45,8 +43,8 @@ final class IslandModel {
 
     var mode: IslandMode {
         if pending != nil { return .approval }
-        if sessions.isEmpty { return .hidden }
-        return isExpanded ? .expanded : .compact
+        if isExpanded { return .expanded }
+        return sessions.isEmpty ? .hidden : .compact
     }
 
     // MARK: Sizes
@@ -62,6 +60,7 @@ final class IslandModel {
         case .compact:
             return CGSize(width: notch.width + wing * 2, height: notch.height)
         case .expanded:
+            if sessions.isEmpty { return CGSize(width: max(340, notch.width + 150), height: notch.height + 14 + 40 + 10) }
             let rows = CGFloat(min(max(sessions.count, 1), Self.maxRows))
             return CGSize(width: max(420, notch.width + 210), height: notch.height + 14 + rows * 44 + 10)
         case .approval:
@@ -93,7 +92,11 @@ final class IslandModel {
 
     /// The part of the panel that takes the mouse.
     func hitRect(in panelFrame: NSRect) -> NSRect {
-        guard mode != .hidden else { return .zero }
+        if mode == .hidden {
+            // Just the hardware notch, so moving the pointer onto it opens the island.
+            let width = notch.width + 8
+            return NSRect(x: panelFrame.midX - width / 2, y: panelFrame.maxY - notch.height - 2, width: width, height: notch.height + 2)
+        }
         let size = bodySize(mode)
         let radii = radii(mode)
         let slack: CGFloat = mode == .compact ? 4 : 12
@@ -121,9 +124,8 @@ final class IslandModel {
             sessions = new
             pending = newPending
             pendingTotal = total
-            if new.isEmpty { isExpanded = false }
+            if new.isEmpty, !hovering { isExpanded = false }
         }
-        if newRequest, !reduceMotion { openCount += 1 }
         if wasVisible, !reduceMotion, newRequest || arrived || finished { pulseCount += 1 }
     }
 
@@ -155,8 +157,7 @@ final class IslandModel {
     }
 
     func expand() {
-        guard !isExpanded, !sessions.isEmpty else { return }
-        if !reduceMotion, pending == nil { openCount += 1 }
+        guard !isExpanded else { return }
         withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .islandOpen) { isExpanded = true }
     }
 

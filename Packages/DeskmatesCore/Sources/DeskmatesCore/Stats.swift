@@ -166,8 +166,8 @@ public struct StatsTracker: Sendable {
 public enum DurationText {
     public static func short(_ seconds: Double) -> String {
         let s = Int(seconds.rounded())
-        if s < 60 { return "\(s)s" }
-        if s < 3600 { return "\(s / 60)m" }
-        return String(format: "%dh %02dm", s / 3600, (s % 3600) / 60)
+        if s < 60 { return String(localized: "\(s)s", bundle: .main) }
+        if s < 3600 { return String(localized: "\(s / 60)m", bundle: .main) }
+        return String(format: String(localized: "%dh %02dm", bundle: .main), s / 3600, (s % 3600) / 60)
     }
 }

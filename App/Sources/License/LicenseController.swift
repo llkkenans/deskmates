@@ -53,7 +53,7 @@ final class LicenseController {
             let activationID = try await service.activate(key: key, label: Self.macName)
             let now = clock()
             record = LicenseRecord(key: key, activationID: activationID, lastValidatedAt: now, lastCheckedAt: now)
-            message = "Activated. Thank you!"
+            message = String(localized: "Activated. Thank you!")
             log.info("license activated")
             persist()
             recompute()
@@ -72,7 +72,7 @@ final class LicenseController {
                 try await service.deactivate(key: record.key, activationID: record.activationID)
             }
             self.record = nil
-            message = "This Mac was deactivated. You can use the key on another Mac."
+            message = String(localized: "This Mac was deactivated. You can use the key on another Mac.")
             log.info("license deactivated")
             persist()
             recompute()
@@ -92,7 +92,7 @@ final class LicenseController {
         switch result {
         case .valid: log.info("license valid")
         case .invalid(let detail):
-            message = "The license server no longer accepts this key\(detail.isEmpty ? "" : " (\(detail))")."
+            message = detail.isEmpty ? String(localized: "The license server no longer accepts this key.") : String(localized: "The license server no longer accepts this key (\(detail)).")
             log.info("license rejected")
         case .unreachable(let detail):
             log.info("license server unreachable: \(detail, privacy: .public); offline grace applies")
@@ -164,11 +164,11 @@ extension Entitlement {
     var summary: String {
         switch self {
         case .pro: return "Pro"
-        case .free: return "Free Mode"
+        case .free: return String(localized: "Free Mode")
         case .trial(let remaining):
             let hours = Int((remaining / 3_600).rounded(.up))
-            return hours > 24 ? "Trial · \(hours / 24) day\(hours / 24 == 1 ? "" : "s") \(hours % 24) h left"
-                              : "Trial · \(hours) h left"
+            return hours > 24 ? String(localized: "Trial · \(hours / 24) d \(hours % 24) h left")
+                              : String(localized: "Trial · \(hours) h left")
         }
     }
 }

@@ -26,6 +26,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var recapWindow: RecapWindowController?
     private let updater = Updater()
 
+    /// Clicking the Dock icon opens Settings (the app has no main window).
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { settingsWindow?.show() }
+        return true
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppPreferences.applyDockPolicy()
         startBridge()

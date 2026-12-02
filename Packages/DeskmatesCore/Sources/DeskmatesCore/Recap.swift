@@ -18,14 +18,14 @@ public struct RecapSummary: Equatable, Sendable {
         self.total = total
         let approvals = total.approvalsAllowed + total.approvalsDenied
         tiles = [
-            Tile(title: "Agent time", value: DurationText.short(total.agentSeconds),
-                 caption: "working + thinking"),
-            Tile(title: "Agents waited for me", value: DurationText.short(total.waitingForMeSeconds),
-                 caption: total.sessions == 1 ? "across 1 session" : "across \(total.sessions) sessions"),
-            Tile(title: "Approvals", value: "\(approvals)",
-                 caption: "\(total.approvalsAllowed) allowed · \(total.approvalsDenied) denied"),
-            Tile(title: "Longest wait", value: DurationText.short(total.longestWaitSeconds),
-                 caption: "one request, start to answer"),
+            Tile(title: String(localized: "Agent time", bundle: .main), value: DurationText.short(total.agentSeconds),
+                 caption: String(localized: "working + thinking", bundle: .main)),
+            Tile(title: String(localized: "Agents waited for me", bundle: .main), value: DurationText.short(total.waitingForMeSeconds),
+                 caption: total.sessions == 1 ? String(localized: "across 1 session", bundle: .main) : String(localized: "across \(total.sessions) sessions", bundle: .main)),
+            Tile(title: String(localized: "Approvals", bundle: .main), value: "\(approvals)",
+                 caption: String(localized: "\(total.approvalsAllowed) allowed · \(total.approvalsDenied) denied", bundle: .main)),
+            Tile(title: String(localized: "Longest wait", bundle: .main), value: DurationText.short(total.longestWaitSeconds),
+                 caption: String(localized: "one request, start to answer", bundle: .main)),
         ]
         let active = Deskmates.Agent.allCases.filter { stats[$0].map { !$0.isEmpty } ?? false }
         agents = active.isEmpty ? Deskmates.Agent.allCases : active

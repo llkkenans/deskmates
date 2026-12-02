@@ -16,7 +16,7 @@ struct EventLogView: View {
         .frame(minWidth: 640, minHeight: 420)
         .toolbar {
             ToolbarItem(placement: .status) {
-                Text(log.bridgeStatus)
+                Text(log.bridgeStatus.loc)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

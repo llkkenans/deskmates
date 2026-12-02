@@ -41,15 +41,12 @@ struct IslandView: View {
         .clipShape(shape)
         .contentShape(shape)
         .onTapGesture { model.expand() }
-        // Shadows only while open: a blurred shadow redraws on every character frame.
-        .modifier(IslandShadow(open: open, approval: mode == .approval, glow: glow))
-        // Soft open: breath in, springy release, glow swell.
-        .keyframeAnimator(initialValue: IslandMotion.Stretch(), trigger: model.openCount) { view, value in
-            view
-                .scaleEffect(x: reduceMotion ? 1 : value.x, y: reduceMotion ? 1 : value.y, anchor: .top)
-                .modifier(IslandGlowSwell(amount: value.glow, color: glow))
-        } keyframes: { _ in
-            IslandMotion.open()
+        // The shadow sits on its own plain shape behind the island: it grows with the island,
+        // fades with the opening and never redraws with the characters.
+        .background {
+            shape.fill(.black)
+                .shadow(color: .black.opacity(open ? 0.5 : 0), radius: 18, y: 10)
+                .shadow(color: glow.opacity(mode == .approval ? 0.25 : 0), radius: 30, y: 6)
         }
         .keyframeAnimator(initialValue: IslandMotion.Pulse(), trigger: model.pulseCount) { view, value in
             view.scaleEffect(value.scale, anchor: .top)
@@ -63,34 +60,7 @@ struct IslandView: View {
     }
 }
 
-private struct IslandShadow: ViewModifier {
-    let open: Bool
-    let approval: Bool
-    let glow: Color
 
-    func body(content: Content) -> some View {
-        if open {
-            content
-                .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
-                .shadow(color: glow.opacity(approval ? 0.25 : 0), radius: 30, y: 6)
-        } else {
-            content
-        }
-    }
-}
-
-private struct IslandGlowSwell: ViewModifier {
-    let amount: Double
-    let color: Color
-
-    func body(content: Content) -> some View {
-        if amount > 0.01 {
-            content.shadow(color: color.opacity(0.4 * amount), radius: 40, y: 8)
-        } else {
-            content
-        }
-    }
-}
 
 enum IslandPalette {
     static let waiting = Color(red: 1.0, green: 0.62, blue: 0.2)
@@ -302,9 +272,16 @@ struct IslandListView: View {
 
     var body: some View {
         VStack(spacing: 4) {
+            if model.sessions.isEmpty {
+                Text("No agents running")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .frame(height: 40)
+                    .islandReveal(delay: 0.12)
+            }
             ForEach(Array(model.sessions.prefix(IslandModel.maxRows).enumerated()), id: \.element.id) { index, session in
                 IslandRow(model: model, session: session)
-                    .islandReveal(delay: 0.04 + Double(index) * 0.035)
+                    .islandReveal(delay: 0.12 + Double(index) * 0.03)
             }
         }
         .padding(.top, model.notch.height + 10)
@@ -327,7 +304,7 @@ struct IslandRow: View {
                     Text(session.projectName)
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
-                    Text("\(session.agent == .claude ? "Claude Code" : "Codex") · \(session.state.label)")
+                    Text("\(session.agent == .claude ? "Claude Code" : "Codex") · \(session.state.label.loc)")
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.55))
                         .lineLimit(1)
@@ -381,7 +358,7 @@ struct IslandApprovalView: View {
                         .foregroundStyle(.white.opacity(0.5))
                 }
             }
-            .islandReveal(delay: 0.04)
+            .islandReveal(delay: 0.12)
 
             VStack(alignment: .leading, spacing: 4) {
                 if let subject = p.subject {
@@ -399,7 +376,7 @@ struct IslandApprovalView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(9)
             .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .islandReveal(delay: 0.08)
+            .islandReveal(delay: 0.15)
 
             buttons(p)
                 .islandReveal(delay: 0.12)
@@ -451,7 +428,7 @@ struct IslandButton: View {
 
     var body: some View {
         Button { if enabled { action() } } label: {
-            Text(title)
+            Text(title.loc)
                 .font(.system(size: 12, weight: style == .quiet ? .medium : .semibold))
                 .padding(.horizontal, style == .quiet ? 10 : 16)
                 .frame(height: 28)

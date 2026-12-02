@@ -44,6 +44,7 @@ targets:
       - path: App/Resources/Myth
         type: folder
         buildPhase: resources
+      - path: App/Resources/Localization
     dependencies:
       - package: DeskmatesCore
       - package: Sparkle
@@ -60,6 +61,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
+        CFBundleLocalizations: [en, tr]
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: ""
         # Sparkle: the appcast lives on the GitHub Pages site; updates must carry an EdDSA
@@ -78,6 +80,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: App/Deskmates.entitlements
         GENERATE_INFOPLIST_FILE: NO
         COMBINE_HIDPI_IMAGES: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
 
   deskmates-hook:
     type: tool

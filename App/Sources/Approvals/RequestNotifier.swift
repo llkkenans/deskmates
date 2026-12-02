@@ -59,8 +59,8 @@ final class RequestNotifier: NSObject, UNUserNotificationCenterDelegate {
         let presentation = RequestPresentation(request)
         let content = UNMutableNotificationContent()
         content.title = "\(session.agent == .claude ? "Claude Code" : "Codex") · \(session.projectName)"
-        content.subtitle = approvalsInApp ? "\(presentation.toolName) needs your approval"
-                                          : "\(presentation.toolName) needs your approval in the terminal"
+        content.subtitle = approvalsInApp ? String(localized: "\(presentation.toolName) needs your approval")
+                                          : String(localized: "\(presentation.toolName) needs your approval in the terminal")
         content.body = presentation.subject ?? String(presentation.body.prefix(200))
         content.interruptionLevel = .timeSensitive
         return UNNotificationRequest(identifier: request.id, content: content, trigger: nil)
