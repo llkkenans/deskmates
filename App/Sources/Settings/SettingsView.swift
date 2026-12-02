@@ -28,6 +28,8 @@ struct SettingsContext {
     let applyDock: () -> Void
     /// Notch island switched on or off.
     let applyIsland: () -> Void
+    /// Opens the first-launch tour again.
+    let showTour: () -> Void
 }
 
 struct SettingsView: View {
@@ -93,7 +95,7 @@ struct SettingsView: View {
             LicenseSettingsView(license: context.license)
                 .tabItem { Label("License", systemImage: "key") }
                 .tag(SettingsTab.license)
-            AboutSettingsView()
+            AboutSettingsView(showTour: context.showTour)
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag(SettingsTab.about)
         }
@@ -489,6 +491,7 @@ private struct UpdatesSection: View {
 // MARK: - About
 
 struct AboutSettingsView: View {
+    let showTour: () -> Void
     private let logCommand = #"log stream --level debug --predicate 'subsystem == "app.deskmates"'"#
 
     var body: some View {
@@ -503,6 +506,8 @@ struct AboutSettingsView: View {
                         Text("Version \(version)").foregroundStyle(.secondary).textSelection(.enabled)
                         Link("Website", destination: URL(string: "https://llkkenans.github.io/deskmates/")!)
                     }
+                    Spacer()
+                    Button("Show Welcome Tour", action: showTour)
                 }
                 .padding(.vertical, 4)
             }

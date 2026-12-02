@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settingsNavigation = SettingsNavigation()
     private var settingsWindow: SettingsWindowController?
     private var recapWindow: RecapWindowController?
+    private var onboarding: OnboardingController?
     private let updater = Updater()
 
     /// Clicking the Dock icon opens Settings (the app has no main window).
@@ -48,8 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showDetails: { [weak self] in self?.approvalCard?.showDetails() })
         self.island = island
         usage.onChange = { [weak island] in island?.update() }
-        usage.start()
-        settingsWindow = SettingsWindowController(context: SettingsContext(
+        // Before the tour is done, no Keychain prompt out of nowhere: usage starts after it.
+        if OnboardingController.isDone { usage.start() }
+        let settingsContext = SettingsContext(
             hooks: hooks, studio: studio, island: island, license: license, sounds: sounds, usage: usage, updater: updater,
             navigation: settingsNavigation,
             applyDock: { [weak self] in
@@ -57,7 +59,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Switching policy can drop the window behind others; bring Settings back.
                 DispatchQueue.main.async { self?.settingsWindow?.show() }
             },
-            applyIsland: { [weak self] in self?.applyEntitlement() }))
+            applyIsland: { [weak self] in self?.applyEntitlement() },
+            showTour: { [weak self] in self?.onboarding?.show() })
+        settingsWindow = SettingsWindowController(context: settingsContext)
+        let usage = usage
+        let onboarding = OnboardingController(context: settingsContext,
+                                              openSettings: { [weak self] in self?.settingsWindow?.show() },
+                                              onFinish: { usage.start() })
+        self.onboarding = onboarding
+        if !OnboardingController.isDone { onboarding.show() }
+        #if DEBUG
+        // Debug only: `-debug.onboardingStep <welcome|agents|look|extras|done>` opens the tour there.
+        if let name = UserDefaults.standard.string(forKey: "debug.onboardingStep"),
+           let step = OnboardingModel.Step(name: name) { onboarding.show(step: step) }
+        #endif
         let license = license
         let recap = RecapWindowController(studio: studio, today: { [weak self] in self?.stats.today() ?? [:] },
                                           watermark: { !license.features.recapWithoutWatermark })
