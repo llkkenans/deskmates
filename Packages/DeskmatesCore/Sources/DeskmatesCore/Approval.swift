@@ -210,6 +210,7 @@ public enum JumpTarget: Equatable, Sendable {
             repeat with w in windows
                 repeat with t in tabs of w
                     if tty of t is "\(tty)" then
+                        if miniaturized of w then set miniaturized of w to false
                         set selected of t to true
                         set index of w to 1
                         activate
