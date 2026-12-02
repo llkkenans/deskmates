@@ -283,9 +283,72 @@ struct IslandListView: View {
                 IslandRow(model: model, session: session)
                     .islandReveal(delay: 0.12 + Double(index) * 0.03)
             }
+            if let usage = model.usage {
+                IslandUsageRow(usage: usage)
+                    .islandReveal(delay: 0.12 + Double(min(model.sessions.count, IslandModel.maxRows)) * 0.03)
+            }
         }
         .padding(.top, model.notch.height + 10)
         .padding(.horizontal, 14)
+    }
+}
+
+/// Claude plan usage: the 5-hour window and the weekly one, each with a thin bar.
+struct IslandUsageRow: View {
+    let usage: UsageLimits
+
+    var body: some View {
+        HStack(spacing: 14) {
+            if let w = usage.fiveHour { gauge(title: "5 hours".loc, window: w) }
+            if let w = usage.sevenDay { gauge(title: "Week".loc, window: w) }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: IslandModel.usageHeight - 4)
+        .padding(.top, 4)
+        .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1).padding(.horizontal, 8) }
+        .help("Claude plan usage".loc)
+    }
+
+    private func gauge(title: String, window: UsageLimits.Window) -> some View {
+        let used = min(max(window.usedPercent, 0), 100)
+        let color: Color = used >= 90 ? IslandPalette.error : used >= 70 ? IslandPalette.waiting : .white.opacity(0.75)
+        return HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.white.opacity(0.5))
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.12))
+                    Capsule().fill(color).frame(width: max(3, geo.size.width * used / 100))
+                }
+            }
+            .frame(height: 4)
+            Text("\(Int(used.rounded()))%")
+                .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(color)
+            if let reset = window.resetsAt {
+                Text(Self.resetText(reset))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.4))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+    }
+
+    /// "2h 14m" for the 5-hour window, "Fri 14:00" for the week.
+    static func resetText(_ date: Date, now: Date = Date()) -> String {
+        let seconds = max(0, date.timeIntervalSince(now))
+        if seconds < 24 * 3600 {
+            let f = DateComponentsFormatter()
+            f.allowedUnits = seconds >= 3600 ? [.hour, .minute] : [.minute]
+            f.unitsStyle = .abbreviated
+            f.maximumUnitCount = 2
+            return f.string(from: seconds) ?? ""
+        }
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate("EEE HH:mm")
+        return f.string(from: date)
     }
 }
 

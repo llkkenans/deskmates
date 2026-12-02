@@ -58,7 +58,7 @@ public enum HookConfig {
 
     public static func status(of root: OrderedJSON, helperPath: String, agent: Deskmates.Agent) -> Status {
         let ours = ourHandlers(in: root)
-        if ours.isEmpty { return .notInstalled }
+        if ours.isEmpty && !hasOurStatusLine(root) { return .notInstalled }
         return isExactlyInstalled(root, helperPath: helperPath, agent: agent) ? .installed : .outdated
     }
 
@@ -110,6 +110,7 @@ public enum HookConfig {
             hooks.set(event, .array(groups))
         }
         newRoot.set("hooks", hooks)
+        if agent == .claude { newRoot = wrappingStatusLine(newRoot, helperPath: helperPath) }
         return render(newRoot, like: text)
     }
 
@@ -117,7 +118,7 @@ public enum HookConfig {
     public static func uninstall(from text: String?) throws -> String? {
         guard let text else { return nil }
         let root = try parseRoot(text)
-        if ourHandlers(in: root).isEmpty { return text }
+        if ourHandlers(in: root).isEmpty && !hasOurStatusLine(root) { return text }
         return render(removingOurs(from: root), like: text)
     }
 
@@ -159,10 +160,61 @@ public enum HookConfig {
             let want = ourGroup(helperPath: helperPath, agent: agent, event: event)["hooks"]?.arrayValue?.first
             guard let want, handler.semanticallyEqual(want) else { return false }
         }
+        if agent == .claude, let line = root["statusLine"], wrappable(line) {
+            guard let command = line["command"]?.stringValue, StatusLineConfig.isOurs(command),
+                  command == StatusLineConfig.command(helperPath: helperPath,
+                                                      chain: StatusLineConfig.chain(in: command)) else { return false }
+        } else if agent == .claude, root["statusLine"] == nil {
+            return false
+        }
         return true
     }
 
-    static func removingOurs(from root: OrderedJSON) -> OrderedJSON {
+    // MARK: Status line (Claude only)
+
+    /// A status line we can wrap: a command one. Any other kind is left alone.
+    static func wrappable(_ line: OrderedJSON) -> Bool {
+        line["type"]?.stringValue == "command" && line["command"]?.stringValue != nil
+    }
+
+    static func hasOurStatusLine(_ root: OrderedJSON) -> Bool {
+        root["statusLine"]?["command"]?.stringValue.map(StatusLineConfig.isOurs) ?? false
+    }
+
+    /// Routes the status line through the helper so it can pass `rate_limits` to the app.
+    /// The user's own status line command keeps running behind it (`--chain`).
+    static func wrappingStatusLine(_ root: OrderedJSON, helperPath: String) -> OrderedJSON {
+        var newRoot = root
+        guard var line = root["statusLine"] else {
+            newRoot.set("statusLine", .object([
+                ("type", .string("command")),
+                ("command", .string(StatusLineConfig.command(helperPath: helperPath, chain: nil))),
+            ]))
+            return newRoot
+        }
+        guard wrappable(line), let command = line["command"]?.stringValue else { return root }
+        let chain = StatusLineConfig.isOurs(command) ? StatusLineConfig.chain(in: command) : command
+        line.set("command", .string(StatusLineConfig.command(helperPath: helperPath, chain: chain)))
+        newRoot.set("statusLine", line)
+        return newRoot
+    }
+
+    /// Puts the user's own status line back, or removes the one we added.
+    static func unwrappingStatusLine(_ root: OrderedJSON) -> OrderedJSON {
+        guard var line = root["statusLine"], let command = line["command"]?.stringValue,
+              StatusLineConfig.isOurs(command) else { return root }
+        var newRoot = root
+        if let chain = StatusLineConfig.chain(in: command) {
+            line.set("command", .string(chain))
+            newRoot.set("statusLine", line)
+        } else {
+            newRoot.remove("statusLine")
+        }
+        return newRoot
+    }
+
+    static func removingOurs(from original: OrderedJSON) -> OrderedJSON {
+        let root = unwrappingStatusLine(original)
         guard case .object(let events)? = root["hooks"] else { return root }
         var newEvents: [(key: String, value: OrderedJSON)] = []
         for (event, groups) in events {

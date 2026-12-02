@@ -21,6 +21,7 @@ struct SettingsContext {
     let island: IslandController
     let license: LicenseController
     let sounds: SoundPlayer
+    let usage: UsageMonitor
     let updater: Updater
     let navigation: SettingsNavigation
     /// Show in Dock changed.
@@ -161,6 +162,42 @@ struct PalettePicker: View {
     }
 }
 
+// MARK: - Usage
+
+private struct UsageSection: View {
+    @Bindable var usage: UsageMonitor
+
+    var body: some View {
+        Section("Claude usage") {
+            Toggle("Show Claude plan usage in the notch", isOn: $usage.accountEnabled)
+            Text("Deskmates reads Claude Code's sign-in from your keychain to ask Anthropic how much of your 5-hour and weekly limits you have used. macOS asks you once. Terminal sessions also send it through the status line, without asking.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            switch usage.accountStatus {
+            case .denied:
+                HStack {
+                    Label("Keychain access was refused.", systemImage: "lock.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                    Spacer()
+                    Button("Try again") { usage.retry() }
+                }
+            case .signedOut:
+                Label("No Claude Code sign-in found. Run claude once and sign in.", systemImage: "person.crop.circle.badge.questionmark")
+                    .font(.caption).foregroundStyle(.secondary)
+            case .failed:
+                HStack {
+                    Label("Could not reach Anthropic.", systemImage: "wifi.exclamationmark")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Try again") { usage.retry() }
+                }
+            case .off, .idle, .ok:
+                EmptyView()
+            }
+        }
+    }
+}
+
 // MARK: - General
 
 struct GeneralSettingsView: View {
@@ -227,6 +264,8 @@ struct GeneralSettingsView: View {
                 }
             }
             .onAppear { otherIslandRunning = IslandPreferences.otherIslandRunning }
+
+            UsageSection(usage: context.usage)
 
             Section("Alerts") {
                 Toggle("Notify me when an agent needs approval and the studio is hidden", isOn: $notifications)

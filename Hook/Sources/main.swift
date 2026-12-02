@@ -33,6 +33,8 @@ func finish() -> Never {
 var agent: String?
 var event: String?
 var hookTimeoutSeconds = 300
+var statusLineMode = false
+var chainCommand: String?
 do {
     var it = CommandLine.arguments.dropFirst().makeIterator()
     while let arg = it.next() {
@@ -40,6 +42,8 @@ do {
         case "--agent": agent = it.next()
         case "--event": event = it.next()
         case "--timeout": hookTimeoutSeconds = it.next().flatMap(Int.init) ?? hookTimeoutSeconds
+        case "--statusline": statusLineMode = true
+        case "--chain": chainCommand = it.next()
         case "--version":
             print("deskmates-hook protocol \(Deskmates.protocolVersion)")
             exit(0)
@@ -47,6 +51,7 @@ do {
         }
     }
 }
+if statusLineMode { runStatusLine(chain: chainCommand) }
 guard let agent, let event, !agent.isEmpty, !event.isEmpty else {
     debug("missing --agent/--event")
     finish()
@@ -138,3 +143,57 @@ while true {
 }
 close(fd)
 finish()
+
+// MARK: Status line mode
+//
+//   deskmates-hook --statusline [--chain "<the user's own status line command>"]
+//
+// Claude Code runs this as its status line. It forwards only `rate_limits` (plan usage) to the
+// app, then runs the user's own status line with the same input and passes its output and exit
+// code through, so the terminal looks exactly as before.
+
+func readAllStdin() -> Data {
+    var data = Data()
+    guard isatty(STDIN_FILENO) == 0 else { return data }
+    var chunk = [UInt8](repeating: 0, count: 65_536)
+    while true {
+        let n = read(STDIN_FILENO, &chunk, chunk.count)
+        if n < 0 { if errno == EINTR { continue } else { break } }
+        if n == 0 { break }
+        if data.count < (1 << 20) { data.append(contentsOf: chunk[0..<n]) }
+    }
+    return data
+}
+
+func runStatusLine(chain: String?) -> Never {
+    let input = readAllStdin()
+    let payload = StatusLineConfig.forwardedPayload(BridgeCodec.parsePayload(input))
+    if payload["rate_limits"] != nil {
+        let request = BridgeRequest(agent: "claude", event: StatusLineConfig.event, blocking: false,
+                                    payload: payload, env: [:])
+        let socketPath = environment["DESKMATES_SOCKET"] ?? DeskmatesPaths().socketURL.path
+        if let line = try? BridgeCodec.encodeLine(request),
+           let fd = UnixSocket.connect(path: socketPath, timeoutMs: 100) {
+            _ = UnixSocket.writeAll(fd, line, timeoutMs: 200)
+            close(fd)
+            debug("forwarded rate limits")
+        }
+    }
+    guard let chain, !chain.isEmpty else { exit(0) }
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.arguments = ["-c", chain]
+    let stdin = Pipe()
+    process.standardInput = stdin
+    // stdout and stderr stay ours, so the chained command writes straight to Claude Code.
+    do {
+        try process.run()
+    } catch {
+        debug("chain failed: \(error)")
+        exit(0)
+    }
+    try? stdin.fileHandleForWriting.write(contentsOf: input)
+    try? stdin.fileHandleForWriting.close()
+    process.waitUntilExit()
+    exit(process.terminationStatus)
+}

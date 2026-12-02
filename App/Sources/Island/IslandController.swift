@@ -22,6 +22,7 @@ enum IslandPreferences {
 final class IslandController {
     private let sessions: SessionStore
     private let studio: StudioController
+    private let usage: UsageMonitor
     private let model = IslandModel()
     private var panel: IslandPanel?
     private var monitors: [Any] = []
@@ -29,12 +30,13 @@ final class IslandController {
     private var screenObserver: NSObjectProtocol?
     private let log = Logger(subsystem: Deskmates.logSubsystem, category: "island")
 
-    init(sessions: SessionStore, studio: StudioController,
+    init(sessions: SessionStore, studio: StudioController, usage: UsageMonitor,
          answer: @escaping (String, BridgeDecision) -> Void,
          jump: @escaping (Session) -> Void,
          showDetails: @escaping () -> Void) {
         self.sessions = sessions
         self.studio = studio
+        self.usage = usage
         let log = log
         model.answer = { id, decision in
             let event = NSApp.currentEvent
@@ -96,6 +98,7 @@ final class IslandController {
         if let (id, request) = requests.first, let session = sessions.state[id] {
             pending = .init(session: session, request: request, presentation: RequestPresentation(request))
         }
+        model.usage = usage.current()
         model.update(sessions: visible, pending: pending, total: requests.count)
         IslandSpriteTicker.shared.running = model.mode != .hidden && model.hasMotion
 

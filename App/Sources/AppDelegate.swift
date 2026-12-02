@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let stats = StatsStore()
     private let license = LicenseController()
     private let sounds = SoundPlayer()
+    private let usage = UsageMonitor()
     private let settingsNavigation = SettingsNavigation()
     private var settingsWindow: SettingsWindowController?
     private var recapWindow: RecapWindowController?
@@ -41,13 +42,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.studio = studio
         let focuser = focuser
         let island = IslandController(
-            sessions: sessions, studio: studio,
+            sessions: sessions, studio: studio, usage: usage,
             answer: { [weak self] id, decision in self?.approvalCard?.answer(requestID: id, decision) },
             jump: { session in if !focuser.focus(session) { NSSound.beep() } },
             showDetails: { [weak self] in self?.approvalCard?.showDetails() })
         self.island = island
+        usage.onChange = { [weak island] in island?.update() }
+        usage.start()
         settingsWindow = SettingsWindowController(context: SettingsContext(
-            hooks: hooks, studio: studio, island: island, license: license, sounds: sounds, updater: updater,
+            hooks: hooks, studio: studio, island: island, license: license, sounds: sounds, usage: usage, updater: updater,
             navigation: settingsNavigation,
             applyDock: { [weak self] in
                 AppPreferences.applyDockPolicy()
@@ -252,6 +255,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if request.blocking { self?.bridge?.reply(BridgeReply(id: request.id, decision: .none, message: nil), to: connection) }
                     return
                 }
+                // Plan usage from the status line wrapper: not a session event.
+                if request.event == StatusLineConfig.event {
+                    self?.usage.ingestStatusLine(request.payload)
+                    return
+                }
+                if request.agentKind == .claude { self?.usage.noteActivity() }
                 eventLog.receive(request, connection: connection)
                 sessions.receive(request, connection: connection)
             },

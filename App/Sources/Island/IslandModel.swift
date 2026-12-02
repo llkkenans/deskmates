@@ -27,6 +27,9 @@ final class IslandModel {
     private(set) var sessions: [Session] = []
     private(set) var pending: Pending?
     private(set) var pendingTotal = 0
+    /// Claude plan usage, shown under the session list.
+    var usage: UsageLimits?
+    static let usageHeight: CGFloat = 30
     /// Free Mode: no Allow / Deny here, the island points to the terminal.
     var approvalsInApp = true
     private(set) var isExpanded = false
@@ -64,9 +67,12 @@ final class IslandModel {
         case .compact:
             return CGSize(width: notch.width + wing * 2, height: notch.height)
         case .expanded:
-            if sessions.isEmpty { return CGSize(width: max(340, notch.width + 150), height: notch.height + 14 + 40 + 10) }
+            let footer = usage == nil ? 0 : Self.usageHeight
+            if sessions.isEmpty {
+                return CGSize(width: max(usage == nil ? 340 : 420, notch.width + 150), height: notch.height + 14 + 40 + 10 + footer)
+            }
             let rows = CGFloat(min(max(sessions.count, 1), Self.maxRows))
-            return CGSize(width: max(420, notch.width + 210), height: notch.height + 14 + rows * 44 + 10)
+            return CGSize(width: max(420, notch.width + 210), height: notch.height + 14 + rows * 44 + 10 + footer)
         case .approval:
             if pending?.presentation.plan != nil {
                 return CGSize(width: max(520, notch.width + 320),
@@ -102,7 +108,7 @@ final class IslandModel {
         // The tallest question: four options with descriptions, a two-line question and a Send row.
         let question = notch.height + 8 + 34 + 10 + (4 * QuestionPicker.rowHeight + 36 + 38) + 10 + 28 + 16
         let plan = notch.height + 8 + 34 + 10 + Self.planHeight + 10 + 28 + 16
-        let height = max(notch.height + 140 + 16 + 30, notch.height + 14 + CGFloat(Self.maxRows) * 44 + 10, question, plan) + 70
+        let height = max(notch.height + 140 + 16 + 30, notch.height + 14 + CGFloat(Self.maxRows) * 44 + 10 + Self.usageHeight, question, plan) + 70
         return CGSize(width: width, height: height)
     }
 

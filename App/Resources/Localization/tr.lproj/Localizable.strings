@@ -227,3 +227,15 @@
 "Approve" = "Onayla";
 "What should change? (optional)" = "Neyi değiştirsin? (isteğe bağlı)";
 "Waiting for plan approval" = "Plan onayı bekliyor";
+
+/* Claude plan usage */
+"5 hours" = "5 saat";
+"Week" = "Hafta";
+"Claude plan usage" = "Claude plan kullanımı";
+"Claude usage" = "Claude kullanımı";
+"Show Claude plan usage in the notch" = "Claude plan kullanımını çentikte göster";
+"Deskmates reads Claude Code's sign-in from your keychain to ask Anthropic how much of your 5-hour and weekly limits you have used. macOS asks you once. Terminal sessions also send it through the status line, without asking." = "Deskmates, 5 saatlik ve haftalık limitlerinden ne kadarını kullandığını Anthropic'e sormak için Claude Code'un anahtarlıktaki girişini okur. macOS bunu bir kez sorar. Terminaldeki oturumlar bu bilgiyi durum satırı üzerinden de, sormadan gönderir.";
+"Keychain access was refused." = "Anahtarlık erişimi reddedildi.";
+"No Claude Code sign-in found. Run claude once and sign in." = "Claude Code girişi bulunamadı. claude'u bir kez çalıştırıp giriş yap.";
+"Could not reach Anthropic." = "Anthropic'e ulaşılamadı.";
+"Try again" = "Tekrar dene";
