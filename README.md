@@ -2,7 +2,7 @@
 
 A native macOS menu bar app that watches your local AI coding agents (Claude Code and Codex CLI) and turns each running session into a small pixel-art character at a desk in a tiny floating studio. It can also answer agent permission requests. Everything stays on your Mac.
 
-> Status: **M9**: MVP plus recap card, Sparkle updates, release automation, the landing page (`site/`) and the notch island (sessions and approvals next to the notch). Releasing: `docs/RELEASING.md`.
+> Status: **M10**: MVP plus recap card, Sparkle updates, release automation, the landing page (`site/`), the notch island, and the black look with mythological figures drawn in glyphs. Releasing: `docs/RELEASING.md`.
 
 ## Requirements
 

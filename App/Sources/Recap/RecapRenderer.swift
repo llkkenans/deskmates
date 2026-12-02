@@ -16,17 +16,20 @@ struct RecapRenderer {
     var characters: [Deskmates.Agent: (frame: CGImage?, name: String)]
     var watermark: Bool
 
+    /// Black card, paper text, figure glyphs in the chosen tint (same look as the app).
+    @MainActor
     private enum Palette {
-        static let background = NSColor(srgbRed: 0.078, green: 0.086, blue: 0.122, alpha: 1)
-        static let tile = NSColor(srgbRed: 0.125, green: 0.137, blue: 0.188, alpha: 1)
-        static let text = NSColor(srgbRed: 0.96, green: 0.95, blue: 0.92, alpha: 1)
-        static let secondary = NSColor(srgbRed: 0.62, green: 0.64, blue: 0.72, alpha: 1)
-        static let accents = [
-            NSColor(srgbRed: 0.85, green: 0.47, blue: 0.34, alpha: 1), // agent time
-            NSColor(srgbRed: 0.95, green: 0.76, blue: 0.30, alpha: 1), // waited
-            NSColor(srgbRed: 0.42, green: 0.78, blue: 0.52, alpha: 1), // approvals
-            NSColor(srgbRed: 0.45, green: 0.62, blue: 0.95, alpha: 1), // longest
-        ]
+        static var theme: ThemePalette { Theme.shared.palette }
+        static var background: NSColor { theme.nsInk }
+        static var tile: NSColor { theme.nsDeep.withAlphaComponent(0.92) }
+        static var text: NSColor { theme.nsPaper }
+        static var secondary: NSColor { NSColor(white: 0.62, alpha: 1) }
+        static var accents: [NSColor] { Array(repeating: theme.nsAccent, count: 4) }
+    }
+
+    private static func serif(_ size: CGFloat) -> NSFont {
+        let base = NSFont.systemFont(ofSize: size, weight: .regular)
+        return base.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? base
     }
 
     func render() -> NSBitmapImageRep? {
@@ -43,6 +46,11 @@ struct RecapRenderer {
 
         Palette.background.setFill()
         NSRect(x: 0, y: 0, width: W, height: H).fill()
+        // A laurel in glyphs, faint, behind the lower right.
+        if let laurel = FigureLibrary.shared.ascii(.laurel, palette: Palette.theme, points: 420) {
+            NSImage(cgImage: laurel, size: NSSize(width: 420, height: 420))
+                .draw(in: NSRect(x: 760, y: -40, width: 420, height: 420), from: .zero, operation: .sourceOver, fraction: 0.5)
+        }
 
         drawHeader()
         drawSnapshot(NSRect(x: 48, y: 112, width: 576, height: 324))
@@ -82,7 +90,8 @@ struct RecapRenderer {
     }
 
     private func drawHeader() {
-        draw(text("My day with the agents", size: 36, weight: .bold), x: 48, y: 40)
+        draw(NSAttributedString(string: "My day with the agents",
+                                attributes: [.font: Self.serif(42), .foregroundColor: Palette.text]), x: 48, y: 34)
         let formatter = DateFormatter()
         // The card is in English, so the date is too, whatever the Mac's region.
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -121,8 +130,8 @@ struct RecapRenderer {
         flip(NSRect(x: rect.minX + 20, y: rect.minY + 24, width: 8, height: 8)).fill()
         draw(text(tile.title.uppercased(), size: 13, weight: .semibold, color: Palette.secondary),
              x: rect.minX + 36, y: rect.minY + 20)
-        draw(text(tile.value, size: 48, weight: .bold, color: accent, monospacedDigits: true),
-             x: rect.minX + 18, y: rect.minY + 44)
+        draw(NSAttributedString(string: tile.value, attributes: [.font: Self.serif(52), .foregroundColor: Palette.text]),
+             x: rect.minX + 18, y: rect.minY + 40)
         draw(text(tile.caption, size: 14, color: Palette.secondary), x: rect.minX + 20, y: rect.maxY - 36)
     }
 

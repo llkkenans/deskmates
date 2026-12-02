@@ -34,6 +34,37 @@ struct SettingsView: View {
     @Bindable var navigation: SettingsNavigation
 
     var body: some View {
+        let palette = Theme.shared.palette
+        VStack(spacing: 0) {
+            SettingsBanner()
+            tabs
+                // A mostly solid layer under the controls; the engraving stays a backdrop.
+                .background(palette.deep.opacity(0.94), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
+        }
+        .scrollContentBackground(.hidden)
+        .foregroundStyle(palette.paper)
+        .tint(palette.accent)
+        .environment(\.colorScheme, .dark)
+        .background {
+            // The engraving fills the window behind everything, fading out towards the bottom.
+            // A figure per tab, standing on the right; the panel below covers its base.
+            ZStack(alignment: .topTrailing) {
+                palette.ink
+                AsciiFigure(figure: navigation.tab.figure, size: 300)
+                    .padding(.trailing, 8)
+                    .padding(.top, 6)
+                    .id(navigation.tab.figure)
+                    .transition(.opacity)
+            }
+            .ignoresSafeArea()
+        }
+        .animation(.easeInOut(duration: 0.25), value: palette)
+        .animation(.easeInOut(duration: 0.35), value: navigation.tab)
+    }
+
+    private var tabs: some View {
         TabView(selection: $navigation.tab) {
             GeneralSettingsView(context: context)
                 .tabItem { Label("General", systemImage: "gearshape") }
@@ -52,6 +83,67 @@ struct SettingsView: View {
                 .tag(SettingsTab.about)
         }
         .padding(.top, 4)
+    }
+}
+
+// MARK: - Look
+
+extension SettingsTab {
+    /// A different figure behind each tab.
+    var figure: Figure {
+        switch self {
+        case .general: .bust
+        case .agents: .owl
+        case .characters: .amphora
+        case .license: .temple
+        case .about: .laurel
+        }
+    }
+}
+
+/// The app name, at the top of every tab.
+struct SettingsBanner: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Deskmates")
+                .font(.classicTitle(46))
+            Text("Your agents, at their desks")
+                .classicLabel()
+                .opacity(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 26)
+        .padding(.top, 40) // clears the transparent title bar
+        .padding(.bottom, 18)
+    }
+}
+
+/// Tint of the figures' glyphs, shown as little swatches.
+struct PalettePicker: View {
+    var body: some View {
+        let theme = Theme.shared
+        HStack(spacing: 12) {
+            ForEach(ThemePalette.allCases) { palette in
+                Button { theme.palette = palette } label: {
+                    VStack(spacing: 6) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(palette.ink)
+                            Circle().fill(palette.accent).frame(width: 16, height: 16).offset(x: 10, y: 6)
+                        }
+                        .frame(width: 64, height: 40)
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(palette.paper.opacity(theme.palette == palette ? 0.95 : 0.2),
+                                          lineWidth: theme.palette == palette ? 2 : 1))
+                        Text(palette.title).classicLabel(10)
+                            .opacity(theme.palette == palette ? 1 : 0.6)
+                    }
+                }
+                .buttonStyle(.plain)
+                .help("Print the art in \(palette.title.lowercased())")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -77,6 +169,10 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
+            Section("Look") {
+                PalettePicker()
+            }
+
             Section("App") {
                 Toggle("Launch at login", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
                 loginNote

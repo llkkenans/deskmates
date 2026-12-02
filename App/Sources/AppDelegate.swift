@@ -93,6 +93,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.info("Deskmates launched")
         #if DEBUG
         exportRecapIfAsked()
+        exportAssetsIfAsked()
+        // Debug only: `-debug.openSettings YES` opens Settings at launch (screenshots).
+        if UserDefaults.standard.bool(forKey: "debug.openSettings") {
+            settingsWindow?.show(tab: UserDefaults.standard.string(forKey: "debug.settingsTab").flatMap(SettingsTab.init(rawValue:)))
+        }
         #endif
     }
 
@@ -101,6 +106,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
     /// Debug builds only: `--export-recap <path.png>` writes today's card and quits.
     /// Add `--demo` for made-up numbers (screenshots for the website).
+    /// Debug builds only: `--export-assets <dir>` writes the website images (ASCII figures,
+    /// a studio still and the two characters) after 4 s, then quits.
+    private func exportAssetsIfAsked() {
+        let args = CommandLine.arguments
+        guard let index = args.firstIndex(of: "--export-assets"), index + 1 < args.count else { return }
+        let dir = URL(fileURLWithPath: args[index + 1], isDirectory: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            func write(_ image: CGImage?, _ name: String, scale: Int = 1) {
+                guard var image else { return }
+                if scale > 1, let big = Self.upscale(image, by: scale) { image = big }
+                let rep = NSBitmapImageRep(cgImage: image)
+                try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name))
+            }
+            let palette = Theme.shared.palette
+            for figure in Figure.allCases {
+                write(FigureLibrary.shared.ascii(figure, palette: palette, points: 560), "figure-\(figure.rawValue).png")
+            }
+            write(self?.studio?.snapshot(), "studio.png", scale: 3)
+            write(self?.studio?.idleFrame(for: .claude), "claude.png", scale: 4)
+            write(self?.studio?.idleFrame(for: .codex), "codex.png", scale: 4)
+            NSApp.terminate(nil)
+        }
+    }
+
+    /// Nearest-neighbour enlargement for pixel art.
+    nonisolated private static func upscale(_ image: CGImage, by k: Int) -> CGImage? {
+        guard let ctx = CGContext(data: nil, width: image.width * k, height: image.height * k, bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .none
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width * k, height: image.height * k))
+        return ctx.makeImage()
+    }
+
     private func exportRecapIfAsked() {
         let args = CommandLine.arguments
         guard let index = args.firstIndex(of: "--export-recap"), index + 1 < args.count else { return }

@@ -59,10 +59,17 @@ struct CardChrome<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        content
-            .padding(14)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+        let palette = Theme.shared.palette
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        FigurePanel(figure: .column) {
+            content
+                .padding(16)
+        }
+        .foregroundStyle(palette.paper)
+        .tint(palette.accent)
+        .buttonStyle(.classic)
+        .environment(\.colorScheme, .dark)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(palette.paper.opacity(0.16), lineWidth: 1))
     }
 }

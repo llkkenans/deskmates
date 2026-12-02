@@ -1,6 +1,7 @@
 import AppKit
 import DeskmatesCore
 import Observation
+import os
 import SwiftUI
 
 /// The request currently on the card plus what I typed.
@@ -25,6 +26,9 @@ final class ApprovalCardModel {
 struct ApprovalCardView: View {
     @Bindable var model: ApprovalCardModel
     @FocusState private var messageFocused: Bool
+    /// Allow / Deny ignore clicks for a moment after a request appears: the card can pop up
+    /// under the pointer, and a click meant for something else must not answer it.
+    @State private var armed = false
 
     var body: some View {
         CardChrome {
@@ -34,7 +38,7 @@ struct ApprovalCardView: View {
                     if let subject = item.presentation.subject {
                         Text(subject)
                             .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                            .opacity(0.65)
                             .textSelection(.enabled)
                             .lineLimit(3)
                             .truncationMode(.middle)
@@ -44,7 +48,7 @@ struct ApprovalCardView: View {
                     if let danger = item.presentation.danger {
                         Label(danger, systemImage: "exclamationmark.triangle.fill")
                             .font(.callout.weight(.medium))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Color(red: 1, green: 0.55, blue: 0.5))
                     }
                     TextField("Reason if you deny (optional)", text: $model.denyMessage)
                         .textFieldStyle(.roundedBorder)
@@ -52,6 +56,11 @@ struct ApprovalCardView: View {
                         .focused($messageFocused)
                         .onSubmit { model.answer(.deny) }
                     buttons(item)
+                }
+                .task(id: item.request.id) {
+                    armed = false
+                    try? await Task.sleep(for: .seconds(IslandApprovalView.armDelay))
+                    if !Task.isCancelled { armed = true }
                 }
             }
         }
@@ -61,16 +70,16 @@ struct ApprovalCardView: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.presentation.toolName)
-                    .font(.headline)
+                    .font(.classicTitle(28))
                 Text("\(item.session.agent == .claude ? "Claude Code" : "Codex") · \(item.session.projectName)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .classicLabel()
+                    .opacity(0.7)
             }
             Spacer()
             if model.total > 1 {
                 Text("\(model.position) of \(model.total)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .classicLabel()
+                    .opacity(0.6)
             }
         }
     }
@@ -86,7 +95,7 @@ struct ApprovalCardView: View {
         }
         .frame(minHeight: 34, maxHeight: 190)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .background(Theme.shared.palette.deep.opacity(0.85), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
     /// Diff lines get a quiet tint; commands stay plain.
@@ -105,22 +114,20 @@ struct ApprovalCardView: View {
     private func buttons(_ item: ApprovalCardModel.Item) -> some View {
         HStack(spacing: 8) {
             Button("Terminal") { model.jump() }
+                .buttonStyle(.classic(.quiet))
                 .help("Bring the agent's terminal to the front")
             Text("⌥⌘Y allow · ⌥⌘N deny")
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .opacity(0.45)
             Spacer()
             Button("Deny") { model.answer(.deny) }
                 .keyboardShortcut(.cancelAction)
+                .disabled(!armed)
             // No keyboard shortcut on Allow: Return in the reason field must never approve.
             // Risky commands get a red, non-prominent Allow.
-            if item.presentation.danger == nil {
-                Button("Allow") { model.answer(.allow) }
-                    .buttonStyle(.borderedProminent)
-            } else {
-                Button("Allow") { model.answer(.allow) }
-                    .foregroundStyle(.red)
-            }
+            Button("Allow") { model.answer(.allow) }
+                .buttonStyle(.classic(item.presentation.danger == nil ? .primary : .danger))
+                .disabled(!armed)
         }
         .controlSize(.regular)
     }
@@ -219,6 +226,8 @@ final class ApprovalCardController {
     }
 
     private func answer(_ id: String, _ decision: BridgeDecision, _ message: String) {
+        Logger(subsystem: Deskmates.logSubsystem, category: "approvals")
+            .info("answered \(id, privacy: .public): \(String(describing: decision), privacy: .public) event=\(NSApp.currentEvent.map { "\($0.type.rawValue)" } ?? "none", privacy: .public)")
         let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
         sessions.answer(requestID: id, decision: decision,
                         message: decision == .deny ? (text.isEmpty ? HookOutput.defaultDenyMessage : text) : nil)

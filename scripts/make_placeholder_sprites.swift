@@ -16,9 +16,11 @@ import UniformTypeIdentifiers
 let palette: [UInt32] = [
     0x000000, 0x1D2B53, 0x7E2553, 0x008751, 0xAB5236, 0x5F574F, 0xC2C3C7, 0xFFF1E8,
     0xFF004D, 0xFFA300, 0xFFEC27, 0x00E436, 0x29ADFF, 0x83769C, 0xFF77A8, 0xFFCCAA,
+    0xD97757, 0xB2583E, // 16-17: the Claude Code mascot's clay orange and its shade
 ]
 let black = 0, navy = 1, plum = 2, forest = 3, brown = 4, slate = 5, silver = 6, white = 7
 let red = 8, orange = 9, yellow = 10, green = 11, blue = 12, lavender = 13, pink = 14, peach = 15
+let clay = 16, clayShade = 17
 let outlineColor = black
 
 func hex(_ c: Int) -> String { String(format: "#%06X", palette[c]) }
@@ -199,8 +201,13 @@ func character(_ s: Style, _ p: Pose) -> Grid {
     // Hoodie detail: strings for the warm agent, a zip for the cool one.
     if s.beanie { g.rect(16, 19 + b, 1, 6, silver) } else { g.dot(14, 19 + b, white); g.dot(17, 19 + b, white) }
 
-    // Status icon, top right, outside the head.
-    switch p.icon {
+    drawIcon(&g, p.icon)
+    return g
+}
+
+/// Status icon, top right, outside the head.
+func drawIcon(_ g: inout Grid, _ icon: Icon) {
+    switch icon {
     case .none: break
     case .dots(let n):
         for (i, (x, y)) in [(24, 8), (26, 5), (28, 2)].enumerated() where i < n {
@@ -228,11 +235,72 @@ func character(_ s: Style, _ p: Pose) -> Grid {
             l.rect(1, 1, 2, 1, white); l.rect(1, 2, 4, 1, white); l.rect(1, 3, 6, 1, white); l.rect(3, 4, 2, 1, silver)
         }
     }
+}
+
+/// The Claude Code mascot: a flat clay-orange block with stub arms, tall slit eyes and
+/// four short legs. Same 32x32 frame and poses as the other characters.
+func mascot(_ p: Pose) -> Grid {
+    var g = Grid(32, 32)
+    let b = p.bob
+    // Seated poses sit high so the eyes clear the laptop; walking poses stand on the floor.
+    let walking: Bool
+    switch p.legs { case .stand: walking = b < 0; default: walking = true }
+    let top = (walking ? 16 : 6) + b
+
+    // Four legs, two pairs; walking lifts one pair.
+    var lift = (0, 0)
+    switch p.legs {
+    case .stand: break
+    case .walkA: lift = (1, 0)
+    case .walkB: lift = (0, 1)
+    }
+    for (x, l) in [(8, lift.0), (11, lift.1), (19, lift.0), (22, lift.1)] { g.rect(x, top + 12, 2, 3 - l, clay) }
+
+    // Body.
+    g.rect(7, top, 18, 12, clay)
+    g.rect(7, top + 11, 18, 1, clayShade)
+
+    // Arms: little side stubs, posed like the others.
+    switch p.arms {
+    case .down, .holdPaper:
+        g.rect(4, top + 5, 3, 3, clay); g.rect(25, top + 5, 3, 3, clay)
+    case .type(let left):
+        g.rect(4, top + (left ? 5 : 6), 3, 3, clay); g.rect(25, top + (left ? 6 : 5), 3, 3, clay)
+    case .up:
+        g.rect(4, top - 4, 3, 7, clay); g.rect(25, top - 4, 3, 7, clay)
+    case .out:
+        g.rect(2, top + 4, 5, 3, clay); g.rect(25, top + 4, 5, 3, clay)
+    case .raiseRight:
+        g.rect(4, top + 5, 3, 3, clay); g.rect(25, top - 4, 3, 7, clay)
+    }
+    if case .holdPaper(let dy) = p.arms { g.rect(2, top + 3 + dy, 8, 9, white) }
+
+    g.outline()
+
+    // Eyes: tall slits, moved for each mood.
+    let ex = [10, 21], ey = top + 3
+    switch p.eyes {
+    case .open: for x in ex { g.rect(x, ey, 1, 3, black) }
+    case .blink, .closed: for x in ex { g.rect(x - 1, ey + 2, 2, 1, black) }
+    case .up: for x in ex { g.rect(x, ey - 1, 1, 3, black) }
+    case .down: for x in ex { g.rect(x, ey + 1, 1, 3, black) }
+    case .downLeft: for x in ex { g.rect(x - 1, ey + 1, 1, 3, black) }
+    case .side(let d): for x in ex { g.rect(x + d, ey, 1, 3, black) }
+    case .happy: for x in ex { g.dot(x - 1, ey + 2, black); g.dot(x, ey + 1, black); g.dot(x + 1, ey + 2, black) }
+    case .cross:
+        for x in ex { g.dot(x - 1, ey, black); g.dot(x + 1, ey, black); g.dot(x, ey + 1, black)
+                      g.dot(x - 1, ey + 2, black); g.dot(x + 1, ey + 2, black) }
+    case .wide: for x in ex { g.rect(x - 1, ey - 1, 2, 4, black); g.dot(x - 1, ey - 1, white) }
+    }
+    if case .holdPaper(let dy) = p.arms {
+        g.rect(3, top + 5 + dy, 6, 1, silver); g.rect(3, top + 7 + dy, 5, 1, silver); g.rect(3, top + 9 + dy, 6, 1, silver)
+    }
+    drawIcon(&g, p.icon)
     return g
 }
 
 /// Frame list and animation map shared by both agent characters.
-func characterFrames(_ s: Style) -> (frames: [Grid], animations: [(String, [Int], Double, Bool)]) {
+func characterFrames(_ s: Style, draw: ((Pose) -> Grid)? = nil) -> (frames: [Grid], animations: [(String, [Int], Double, Bool)]) {
     let poses: [Pose] = [
         Pose(),                                                     // 0 idle
         Pose(eyes: .blink),                                         // 1 idle blink
@@ -276,7 +344,7 @@ func characterFrames(_ s: Style) -> (frames: [Grid], animations: [(String, [Int]
         ("enter", [21, 22, 23, 22], 8, true),
         ("leave", [21, 22, 23, 22], 8, true),
     ]
-    return (poses.map { character(s, $0) }, animations)
+    return (poses.map { draw?($0) ?? character(s, $0) }, animations)
 }
 
 // MARK: - Room tiles
@@ -439,7 +507,10 @@ let outDir = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "Ap
 try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
 
 let styles = [
-    Style(name: "claude-default", hoodie: orange, hoodieShade: brown, pants: slate, hair: brown,
+    Style(name: "claude-default", hoodie: clay, hoodieShade: clayShade, pants: slate, hair: brown,
+          beanie: false, glasses: false,
+          variants: [[clay: pink, clayShade: plum], [clay: yellow, clayShade: orange], [clay: green, clayShade: forest]]),
+    Style(name: "claude-classic", hoodie: orange, hoodieShade: brown, pants: slate, hair: brown,
           beanie: false, glasses: false,
           variants: [[orange: pink, brown: plum], [orange: yellow, brown: orange], [orange: red, brown: plum]]),
     Style(name: "codex-default", hoodie: blue, hoodieShade: navy, pants: slate, hair: navy,
@@ -450,7 +521,7 @@ let styles = [
 for style in styles {
     let dir = outDir.appendingPathComponent(style.name, isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let (frames, animations) = characterFrames(style)
+    let (frames, animations) = characterFrames(style, draw: style.name == "claude-default" ? mascot : nil)
     try writePNG(sheet(frames, columns: 8), to: dir.appendingPathComponent("\(style.name).png"))
     var animMap: [String: Any] = [:]
     for (name, list, fps, loop) in animations { animMap[name] = ["frames": list, "fps": fps, "loop": loop] }

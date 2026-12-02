@@ -200,22 +200,68 @@ struct IslandCompactView: View {
     let model: IslandModel
 
     var body: some View {
-        let shown = Array(model.sessions.prefix(3))
         HStack(spacing: 0) {
-            HStack(spacing: -4) {
-                ForEach(shown) { session in
-                    IslandCharacter(model: model, session: session, height: model.notch.height - 6)
-                        .transition(.scale.combined(with: .opacity))
-                }
-            }
-            .frame(width: model.wing, alignment: .leading)
-            .padding(.leading, 6)
+            IslandPulseGlyph(model: model)
+                .frame(width: model.wing, alignment: .leading)
+                .padding(.leading, 10)
             Spacer(minLength: model.notch.width)
             IslandStatus(model: model)
                 .frame(width: model.wing, alignment: .trailing)
-                .padding(.trailing, 8)
+                .padding(.trailing, 10)
         }
         .frame(height: model.notch.height)
+    }
+}
+
+/// Left wing: a small text-mode indicator. A braille spinner while agents work, `!` when one
+/// waits for you, `z` when everyone sleeps. Frames are swapped on a layer by the shared ticker.
+struct IslandPulseGlyph: View {
+    let model: IslandModel
+
+    var body: some View {
+        let mood = Mood.aggregate(model.sessions) ?? .idle
+        let color = NSColor(IslandPalette.color(mood))
+        let size = model.notch.height * 0.5
+        IslandSpriteRepresentable(provider: { elapsed in GlyphFrames.image(mood: mood, color: color, size: size, elapsed: elapsed) },
+                                  since: .distantPast)
+            .frame(width: size, height: size)
+    }
+}
+
+/// Renders single glyphs to small images once, then reuses them.
+@MainActor
+enum GlyphFrames {
+    static let spinner = Array("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+    private static var cache: [String: CGImage] = [:]
+
+    static func image(mood: Mood, color: NSColor, size: CGFloat, elapsed: TimeInterval) -> CGImage? {
+        let glyph: Character
+        switch mood {
+        case .working, .thinking: glyph = spinner[Int(elapsed * 8) % spinner.count]
+        case .waiting: glyph = "!"
+        case .error: glyph = "×"
+        case .done: glyph = "✓"
+        case .sleeping: glyph = "z"
+        case .idle: glyph = "·"
+        }
+        let key = "\(glyph)-\(color.description)-\(size)"
+        if let hit = cache[key] { return hit }
+        let scale: CGFloat = 2
+        let px = Int(size * scale)
+        guard let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let graphics = NSGraphicsContext(cgContext: ctx, flipped: false)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = graphics
+        let font = NSFont.monospacedSystemFont(ofSize: size * scale * 0.9, weight: .bold)
+        let text = NSAttributedString(string: String(glyph), attributes: [.font: font, .foregroundColor: color])
+        let bounds = text.size()
+        text.draw(at: NSPoint(x: (CGFloat(px) - bounds.width) / 2, y: (CGFloat(px) - bounds.height) / 2))
+        NSGraphicsContext.restoreGraphicsState()
+        let image = ctx.makeImage()
+        cache[key] = image
+        return image
     }
 }
 

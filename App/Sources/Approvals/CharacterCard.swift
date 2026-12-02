@@ -11,15 +11,15 @@ struct CharacterCardView: View {
         CardChrome {
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(session.projectName).font(.headline)
+                    Text(session.projectName).font(.classicTitle(26))
                     Text("\(session.agent == .claude ? "Claude Code" : "Codex") · \(session.state.label)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .classicLabel()
+                        .opacity(0.7)
                 }
                 if let cwd = session.cwd {
                     Text((cwd as NSString).abbreviatingWithTildeInPath)
                         .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .opacity(0.65)
                         .textSelection(.enabled)
                         .lineLimit(2)
                         .truncationMode(.middle)
@@ -29,7 +29,7 @@ struct CharacterCardView: View {
                 }
                 if let message = session.lastAssistantMessage, !message.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Last message").font(.caption).foregroundStyle(.secondary)
+                        Text("Last message").font(.caption).opacity(0.65)
                         ScrollView {
                             Text(message)
                                 .font(.callout)
@@ -42,14 +42,14 @@ struct CharacterCardView: View {
                 }
                 HStack {
                     if let terminal = session.terminal.displayName {
-                        Text(terminal).font(.caption).foregroundStyle(.tertiary)
+                        Text(terminal).font(.caption).opacity(0.45)
                     }
                     Spacer()
                     if let review {
                         Button("Review Request", action: review)
                     }
                     Button("Jump to Terminal", action: jump)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.classic(.primary))
                         .disabled(TerminalApps.bundleIdentifier(for: session.terminal) == nil)
                 }
             }
@@ -58,7 +58,7 @@ struct CharacterCardView: View {
 
     private func row(_ title: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.caption).opacity(0.65)
             Text(value)
                 .font(.system(size: 11, design: .monospaced))
                 .lineLimit(2)

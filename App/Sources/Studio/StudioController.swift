@@ -80,6 +80,12 @@ final class StudioController: NSObject, NSMenuDelegate {
         self.library = library
         super.init()
         library.onReload = { [weak self] in self?.studioView?.refresh() }
+        NotificationCenter.default.addObserver(forName: Theme.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.layoutContent()
+                self?.studioView?.refresh()
+            }
+        }
         if StudioPreferences.visible { show() }
     }
 
@@ -179,19 +185,21 @@ final class StudioController: NSObject, NSMenuDelegate {
             content.addSubview(view)
             panel.hasShadow = false
         } else {
-            let padding: CGFloat = 6
-            let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: sceneSize.width + padding * 2,
-                                                         height: sceneSize.height + padding * 2))
-            effect.material = .hudWindow
-            effect.blendingMode = .behindWindow
-            effect.state = .active
-            effect.wantsLayer = true
-            effect.layer?.cornerRadius = 12
-            effect.layer?.masksToBounds = true
+            // Classical frame: solid ink with a hairline of paper, like a printed plate.
+            let palette = Theme.shared.palette
+            let padding: CGFloat = 8
+            let frame = NSView(frame: NSRect(x: 0, y: 0, width: sceneSize.width + padding * 2,
+                                             height: sceneSize.height + padding * 2))
+            frame.wantsLayer = true
+            frame.layer?.backgroundColor = palette.nsInk.cgColor
+            frame.layer?.cornerRadius = 10
+            frame.layer?.borderWidth = 1
+            frame.layer?.borderColor = palette.nsPaper.withAlphaComponent(0.22).cgColor
+            frame.layer?.masksToBounds = true
             view.frame = NSRect(origin: NSPoint(x: padding, y: padding), size: sceneSize)
-            view.layer?.cornerRadius = 7
-            effect.addSubview(view)
-            content = effect
+            view.layer?.cornerRadius = 4
+            frame.addSubview(view)
+            content = frame
             panel.hasShadow = true
         }
         // Size the window first: assigning contentView resizes the view to the window.

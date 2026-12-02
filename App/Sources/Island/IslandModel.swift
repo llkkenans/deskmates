@@ -52,7 +52,7 @@ final class IslandModel {
     // MARK: Sizes
 
     /// Width of each wing next to the notch in the compact state.
-    var wing: CGFloat { notch.height + 34 }
+    var wing: CGFloat { notch.height + 8 }
     static let maxRows = 5
 
     func bodySize(_ mode: IslandMode) -> CGSize {
