@@ -33,6 +33,9 @@ struct SettingsView: View {
     let context: SettingsContext
     @Bindable var navigation: SettingsNavigation
 
+    private static let orb: NSImage? = Bundle.main.url(forResource: "orb", withExtension: "png", subdirectory: "Myth")
+        .flatMap(NSImage.init(contentsOf:))
+
     var body: some View {
         let palette = Theme.shared.palette
         VStack(spacing: 0) {
@@ -52,7 +55,18 @@ struct SettingsView: View {
             // A figure per tab, standing on the right; the panel below covers its base.
             ZStack(alignment: .topTrailing) {
                 palette.ink
-                AsciiFigure(figure: navigation.tab.figure, size: 300)
+                Group {
+                    if navigation.tab == .general, let orb = Self.orb {
+                        // The General tab shows the user's own orb picture as it is, not as glyphs.
+                        Image(nsImage: orb)
+                            .resizable()
+                            .frame(width: 300, height: 300)
+                            .blendMode(.screen) // its pure black melts into the window
+                            .accessibilityHidden(true)
+                    } else {
+                        AsciiFigure(figure: navigation.tab.figure, size: 300)
+                    }
+                }
                     .padding(.trailing, 8)
                     .padding(.top, 6)
                     .id(navigation.tab.figure)
