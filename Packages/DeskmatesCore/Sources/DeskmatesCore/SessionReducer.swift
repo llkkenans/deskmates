@@ -43,9 +43,19 @@ public struct SessionEnvironment: Sendable {
     public var errorRecovery: TimeInterval = 3
     public var doneToIdle: TimeInterval = 8
     public var sleepAfter: TimeInterval = 10
+    /// A session silent this long is dropped even if its process lives on (e.g. a chat left open
+    /// in the Claude app). Its next event brings it back.
     public var pruneAfter: TimeInterval = 30 * 60
-    /// How soon to look again at a stale session whose terminal process is still alive.
-    public var pruneRecheck: TimeInterval = 5 * 60
+    /// A session whose agent process is gone is dropped once it has been silent this long.
+    /// The grace covers a helper whose parent was a short-lived shell.
+    public var deadProcessGrace: TimeInterval = 2 * 60
+    /// How often to look at whether an agent process is still alive.
+    public var liveCheck: TimeInterval = 60
+    /// Thinking or working with no event this long means the turn was cut off (stopped,
+    /// crashed): no Stop will come, so the character goes to sleep.
+    public var stuckAfter: TimeInterval = 10 * 60
+    /// How long a failed turn (StopFailure) keeps showing the error.
+    public var errorFade: TimeInterval = 2 * 60
     public var isProcessAlive: @Sendable (Int32) -> Bool
 
     public init(isProcessAlive: @escaping @Sendable (Int32) -> Bool) {
@@ -242,8 +252,23 @@ public enum SessionReducer {
                 }
                 break
             }
-            if !removed, s.lastEventAt.addingTimeInterval(env.pruneAfter) <= now,
-               !(s.terminal.ppid.map(env.isProcessAlive) ?? false) {
+            let silence = now.timeIntervalSince(s.lastEventAt)
+            if !removed, s.pendingRequests.isEmpty {
+                let cutOff: Bool = switch s.state {
+                case .thinking, .working: silence >= env.stuckAfter
+                case .error: s.stateDeadline == nil && silence >= env.errorFade
+                default: false
+                }
+                if cutOff {
+                    s.state = .sleeping
+                    s.stateDeadline = nil
+                    s.currentTool = nil
+                    s.currentToolDetail = nil
+                }
+            }
+            let processGone = s.terminal.ppid.map { !env.isProcessAlive($0) } ?? false
+            let stale = s.pendingRequests.isEmpty && silence >= env.pruneAfter
+            if !removed, stale || (processGone && silence >= env.deadProcessGrace) {
                 for pending in s.pendingRequests {
                     effects.append(.reply(requestID: pending.id, decision: .none, message: nil))
                 }
@@ -260,8 +285,19 @@ public enum SessionReducer {
         if s.stateDeadline == nil, s.state == .idle || s.state == .done {
             candidates.append(s.lastEventAt.addingTimeInterval(env.sleepAfter))
         }
-        let prune = s.lastEventAt.addingTimeInterval(env.pruneAfter)
-        candidates.append(prune > now ? prune : now.addingTimeInterval(env.pruneRecheck))
+        if s.pendingRequests.isEmpty {
+            candidates.append(s.lastEventAt.addingTimeInterval(env.pruneAfter))
+            switch s.state {
+            case .thinking, .working: candidates.append(s.lastEventAt.addingTimeInterval(env.stuckAfter))
+            case .error where s.stateDeadline == nil:
+                candidates.append(s.lastEventAt.addingTimeInterval(env.errorFade))
+            default: break
+            }
+        }
+        if s.terminal.ppid != nil {
+            let grace = s.lastEventAt.addingTimeInterval(env.deadProcessGrace)
+            candidates.append(grace > now ? grace : now.addingTimeInterval(env.liveCheck))
+        }
         return candidates.min()
     }
 

@@ -152,13 +152,16 @@ private func bash(_ command: String) -> [String: JSONValue] {
         #expect(h.session()?.state == .sleeping)
     }
 
-    @Test func stopFailureIsStickyError() {
+    @Test func stopFailureShowsErrorThenSleeps() {
         var h = Harness()
+        h.alive = [4242]
         h.hook("UserPromptSubmit")
         h.hook("StopFailure", extra: ["error": .string("rate_limit")])
         #expect(h.session()?.state == .error)
-        h.advance(120)
+        h.advance(119)
         #expect(h.session()?.state == .error)
+        h.advance(2)
+        #expect(h.session()?.state == .sleeping)
     }
 
     @Test func sessionEndLeavesThenIsRemoved() {
@@ -211,7 +214,8 @@ private func bash(_ command: String) -> [String: JSONValue] {
         #expect(s.pendingRequests.count == 1)
         #expect(h.state.mood == .waiting)
 
-        // Waiting never falls asleep.
+        // Waiting never falls asleep while the agent is alive.
+        h.alive = [4242]
         h.advance(120)
         #expect(h.session()?.pendingRequests.count == 1)
 
@@ -322,24 +326,60 @@ private func bash(_ command: String) -> [String: JSONValue] {
 
     // MARK: Pruning
 
-    @Test func staleSessionWithDeadProcessIsPruned() {
+    @Test func sessionWithDeadProcessIsDroppedAfterTwoQuietMinutes() {
         var h = Harness()
+        h.hook("Stop")
+        h.advance(119)
+        #expect(h.session() != nil)
+        h.advance(62)
+        #expect(h.session() == nil)
+    }
+
+    @Test func liveProcessIsCheckedAgainEveryMinute() {
+        var h = Harness()
+        h.alive = [4242]
+        h.hook("Stop")
+        h.advance(10 * 60)
+        #expect(h.session()?.state == .sleeping)
+        h.alive = []
+        h.advance(61)
+        #expect(h.session() == nil)
+    }
+
+    @Test func quietSessionIsDroppedEvenIfItsProcessLives() {
+        var h = Harness()
+        h.alive = [4242]
         h.hook("Stop")
         h.advance(29 * 60)
         #expect(h.session()?.state == .sleeping)
         h.advance(61)
         #expect(h.session() == nil)
+        // Its next event brings it back.
+        h.hook("UserPromptSubmit")
+        #expect(h.session()?.state == .thinking)
     }
 
-    @Test func staleSessionWithLiveProcessStays() {
+    @Test func cutOffTurnStopsThinkingAfterTenMinutes() {
         var h = Harness()
         h.alive = [4242]
-        h.hook("Stop")
-        h.advance(45 * 60)
+        h.hook("UserPromptSubmit")
+        h.hook("PreToolUse", extra: bash("make build"))
+        h.advance(9 * 60)
+        #expect(h.session()?.state == .working(.terminal))
+        h.advance(61)
         #expect(h.session()?.state == .sleeping)
-        h.alive = []
-        h.advance(5 * 60 + 1)
-        #expect(h.session() == nil)
+        #expect(h.session()?.currentTool == nil)
+        // A late PostToolUse (a very long build) wakes it again.
+        h.hook("PostToolUse", extra: bash("make build"))
+        #expect(h.session()?.state == .thinking)
+    }
+
+    @Test func pendingApprovalKeepsSessionWhileProcessLives() {
+        var h = Harness()
+        h.alive = [4242]
+        h.hook("PermissionRequest", extra: bash("rm -rf build"))
+        h.advance(45 * 60)
+        guard case .waiting = h.session()?.state else { Issue.record("expected waiting"); return }
     }
 
     @Test func nothingScheduledWithoutSessions() {
@@ -347,9 +387,9 @@ private func bash(_ command: String) -> [String: JSONValue] {
         #expect(SessionReducer.nextWake(h.state, now: h.now, env: h.env) == nil)
     }
 
-    @Test func sleepingSessionsOnlyWakeForPrune() {
+    @Test func sleepingSessionWithoutProcessOnlyWakesForPrune() {
         var h = Harness()
-        h.hook("Stop")
+        h.hook("Stop", env: ["TERM_PROGRAM": "ghostty"])
         h.advance(20)
         let wake = try! #require(SessionReducer.nextWake(h.state, now: h.now, env: h.env))
         #expect(wake.timeIntervalSince(h.now) > 25 * 60)
