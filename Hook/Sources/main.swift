@@ -124,9 +124,14 @@ while true {
     guard let reply = try? BridgeCodec.decode(BridgeReply.self, from: replyLine) else { continue }
     guard reply.id == request.id else { continue }
     debug("decision \(reply.decision.rawValue)")
+    // Answers to a question go back as the tool's input with `answers` filled in.
+    let updatedInput = reply.answers.flatMap { answers in
+        payload["tool_input"].flatMap { AgentQuestion.answeredInput($0, answers: answers) }
+    }
     if let output = HookOutput.permissionRequest(agent: request.agentKind,
                                                  decision: reply.decision,
-                                                 message: reply.message) {
+                                                 message: reply.message,
+                                                 updatedInput: updatedInput) {
         FileHandle.standardOutput.write(Data((output + "\n").utf8))
     }
     break

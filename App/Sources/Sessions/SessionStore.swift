@@ -52,11 +52,17 @@ final class SessionStore {
 
     /// Returns false if the request is not pending in any session.
     @discardableResult
-    func answer(requestID: String, decision: BridgeDecision, message: String? = nil) -> Bool {
-        guard state.sessions.contains(where: { $0.pendingRequests.contains { $0.id == requestID } }) else {
+    func answer(requestID: String, decision: BridgeDecision, message: String? = nil,
+                answers: [String: String]? = nil) -> Bool {
+        guard let request = state.sessions.lazy.flatMap(\.pendingRequests).first(where: { $0.id == requestID }) else {
             return false
         }
-        send(.answered(requestID: requestID, decision: decision, message: message))
+        // A question needs answers: a bare Allow (a hotkey, an old button) would answer nothing.
+        if decision == .allow, answers == nil,
+           AgentQuestion.parse(toolName: request.toolName, input: request.toolInput) != nil {
+            return false
+        }
+        send(.answered(requestID: requestID, decision: decision, message: message, answers: answers))
         return true
     }
 
@@ -80,14 +86,14 @@ final class SessionStore {
 
     private func perform(_ effect: SessionEffect) {
         switch effect {
-        case .reply(let requestID, let decision, let message):
+        case .reply(let requestID, let decision, let message, let answers):
             if decision != .none,
                let session = state.sessions.first(where: { $0.pendingRequests.contains { $0.id == requestID } }) {
                 onDecision?(session.agent, decision)
             }
             guard let connection = connectionByRequest.removeValue(forKey: requestID) else { return }
             requestByConnection[connection] = nil
-            sendReply?(BridgeReply(id: requestID, decision: decision, message: message), connection)
+            sendReply?(BridgeReply(id: requestID, decision: decision, message: message, answers: answers), connection)
             onRequestResolved?(requestID, decision)
         }
     }

@@ -82,7 +82,10 @@ public enum SessionState: Codable, Sendable, Equatable {
             case .delegating: String(localized: "Delegating", bundle: .main)
             case .tool: String(localized: "Using a tool", bundle: .main)
             }
-        case .waiting(let request): request.actionable ? String(localized: "Needs approval", bundle: .main) : String(localized: "Needs you in terminal", bundle: .main)
+        case .waiting(let request):
+            if request.toolName == AgentQuestion.toolName { String(localized: "Asking you", bundle: .main) }
+            else if request.actionable { String(localized: "Needs approval", bundle: .main) }
+            else { String(localized: "Needs you in terminal", bundle: .main) }
         case .done: String(localized: "Done", bundle: .main)
         case .error: String(localized: "Error", bundle: .main)
         case .sleeping: String(localized: "Sleeping", bundle: .main)

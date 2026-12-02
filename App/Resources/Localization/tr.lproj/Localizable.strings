@@ -211,3 +211,9 @@
 "one request, start to answer" = "tek istek, başından yanıta";
 "working + thinking" = "çalışma + düşünme";
 "⌥⌘Y allow · ⌥⌘N deny" = "⌥⌘Y izin ver · ⌥⌘N reddet";
+
+/* Questions (AskUserQuestion) */
+"Claude asks" = "Claude soruyor";
+"Send" = "Gönder";
+"Next" = "İleri";
+"Asking you" = "Soru soruyor";

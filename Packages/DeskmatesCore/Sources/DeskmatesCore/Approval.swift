@@ -12,12 +12,23 @@ public struct RequestPresentation: Sendable, Equatable {
     public var body: String
     /// Why Allow should not be the easy choice, if anything.
     public var danger: String?
+    /// Set for AskUserQuestion: the request is answered by picking options, not Allow / Deny.
+    public var questions: [AgentQuestion]?
 
     public init(_ request: ApprovalRequest) {
         let input = request.toolInput ?? .object([:])
         let tool = request.toolName ?? "Tool"
         toolName = tool
         danger = nil
+        questions = nil
+
+        if let asked = AgentQuestion.parse(toolName: tool, input: input) {
+            kind = .other
+            subject = nil
+            body = asked.map(\.question).joined(separator: "\n")
+            questions = asked
+            return
+        }
 
         if tool == "Bash" || tool == "apply_patch", let command = input["command"]?.stringValue {
             kind = tool == "apply_patch" ? .edit : .command

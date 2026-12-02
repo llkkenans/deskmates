@@ -24,7 +24,7 @@ public enum SessionInput: Sendable {
     /// A hook event from the bridge.
     case hook(BridgeRequest)
     /// I answered a pending request in the app.
-    case answered(requestID: String, decision: BridgeDecision, message: String?)
+    case answered(requestID: String, decision: BridgeDecision, message: String?, answers: [String: String]? = nil)
     /// The helper behind a blocking request hung up (answered in the terminal, timed out, killed).
     case connectionClosed(requestID: String)
     /// A deadline returned by `nextWake` passed.
@@ -34,7 +34,7 @@ public enum SessionInput: Sendable {
 public enum SessionEffect: Sendable, Equatable {
     /// Send this reply to the helper waiting on `requestID`. `.none` releases it so the agent
     /// falls back to its terminal prompt. Never `.allow` unless I clicked Allow.
-    case reply(requestID: String, decision: BridgeDecision, message: String?)
+    case reply(requestID: String, decision: BridgeDecision, message: String?, answers: [String: String]? = nil)
 }
 
 public struct SessionEnvironment: Sendable {
@@ -77,9 +77,10 @@ public enum SessionReducer {
         switch input {
         case .hook(let request):
             applyHook(request, to: &state, effects: &effects, now: now, env: env)
-        case .answered(let requestID, let decision, let message):
+        case .answered(let requestID, let decision, let message, let answers):
             if removePending(requestID, from: &state, now: now) {
-                effects.append(.reply(requestID: requestID, decision: decision, message: message))
+                effects.append(.reply(requestID: requestID, decision: decision, message: message,
+                                      answers: decision == .allow ? answers : nil))
             }
         case .connectionClosed(let requestID):
             _ = removePending(requestID, from: &state, now: now)

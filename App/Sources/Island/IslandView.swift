@@ -344,7 +344,7 @@ struct IslandApprovalView: View {
                 IslandCharacter(model: model, session: pending.session, height: 34)
                     .frame(width: 34)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(p.toolName)
+                    Text(p.questions == nil ? p.toolName : "Claude asks".loc)
                         .font(.system(size: 14, weight: .semibold))
                     Text("\(pending.session.agent == .claude ? "Claude Code" : "Codex") · \(pending.session.projectName)")
                         .font(.system(size: 11))
@@ -360,6 +360,50 @@ struct IslandApprovalView: View {
             }
             .islandReveal(delay: 0.12)
 
+            if let questions = p.questions {
+                questionContent(questions)
+            } else {
+                commandContent(p)
+            }
+        }
+        .padding(.top, model.notch.height + 8)
+        .padding(.horizontal, 16)
+        .task(id: pending.request.id) {
+            armed = false
+            try? await Task.sleep(for: .seconds(Self.armDelay))
+            if !Task.isCancelled { armed = true }
+        }
+    }
+
+    @ViewBuilder
+    private func questionContent(_ questions: [AgentQuestion]) -> some View {
+        if model.approvalsInApp {
+            QuestionPicker(questions: questions, armed: armed) { answers in
+                model.answerQuestion(pending.request.id, answers)
+            }
+            .id(pending.request.id)
+            .islandReveal(delay: 0.15)
+        } else {
+            Text(questions.map(\.question).joined(separator: "\n"))
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.92))
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        HStack(spacing: 8) {
+            IslandButton(title: "Terminal", style: .quiet) { model.jump(pending.session) }
+            Spacer()
+            if !model.approvalsInApp {
+                Text("Answer in the terminal")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.55))
+            }
+        }
+        .islandReveal(delay: 0.12)
+    }
+
+    @ViewBuilder
+    private func commandContent(_ p: RequestPresentation) -> some View {
             VStack(alignment: .leading, spacing: 4) {
                 if let subject = p.subject {
                     Text(subject)
@@ -380,14 +424,6 @@ struct IslandApprovalView: View {
 
             buttons(p)
                 .islandReveal(delay: 0.12)
-        }
-        .padding(.top, model.notch.height + 8)
-        .padding(.horizontal, 16)
-        .task(id: pending.request.id) {
-            armed = false
-            try? await Task.sleep(for: .seconds(Self.armDelay))
-            if !Task.isCancelled { armed = true }
-        }
     }
 
     @ViewBuilder

@@ -43,6 +43,11 @@ final class IslandController {
             log.info("island answered \(id, privacy: .public): \(String(describing: decision), privacy: .public) event=\(kind, privacy: .public) mouse=\(mouse, privacy: .public)")
             answer(id, decision)
         }
+        model.answerQuestion = { [weak sessions] id, answers in
+            let kind = NSApp.currentEvent.map { "\($0.type.rawValue)" } ?? "none"
+            log.info("island answered question \(id, privacy: .public) event=\(kind, privacy: .public)")
+            sessions?.answer(requestID: id, decision: .allow, answers: answers)
+        }
         model.jump = jump
         model.showDetails = showDetails
         model.frame = { [weak studio] session, variant, elapsed in

@@ -20,6 +20,7 @@ final class ApprovalCardModel {
     var denyMessage = ""
 
     @ObservationIgnored var answer: (BridgeDecision) -> Void = { _ in }
+    @ObservationIgnored var answerQuestion: ([String: String]) -> Void = { _ in }
     @ObservationIgnored var jump: () -> Void = {}
 }
 
@@ -35,6 +36,30 @@ struct ApprovalCardView: View {
             if let item = model.item {
                 VStack(alignment: .leading, spacing: 10) {
                     header(item)
+                    if let questions = item.presentation.questions {
+                        QuestionPicker(questions: questions, armed: armed) { model.answerQuestion($0) }
+                            .id(item.request.id)
+                        HStack {
+                            Button("Terminal") { model.jump() }
+                                .buttonStyle(.classic(.quiet))
+                                .help("Bring the agent's terminal to the front")
+                            Spacer()
+                        }
+                    } else {
+                        commandBody(item)
+                    }
+                }
+                .task(id: item.request.id) {
+                    armed = false
+                    try? await Task.sleep(for: .seconds(IslandApprovalView.armDelay))
+                    if !Task.isCancelled { armed = true }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func commandBody(_ item: ApprovalCardModel.Item) -> some View {
                     if let subject = item.presentation.subject {
                         Text(subject)
                             .font(.system(size: 11, design: .monospaced))
@@ -56,14 +81,6 @@ struct ApprovalCardView: View {
                         .focused($messageFocused)
                         .onSubmit { model.answer(.deny) }
                     buttons(item)
-                }
-                .task(id: item.request.id) {
-                    armed = false
-                    try? await Task.sleep(for: .seconds(IslandApprovalView.armDelay))
-                    if !Task.isCancelled { armed = true }
-                }
-            }
-        }
     }
 
     private func header(_ item: ApprovalCardModel.Item) -> some View {
@@ -148,6 +165,12 @@ final class ApprovalCardController {
         self.anchor = anchor
         self.jump = jump
         model.answer = { [weak self] decision in self?.answerShown(decision) }
+        model.answerQuestion = { [weak self] answers in
+            guard let self, let id = model.item?.request.id else { return }
+            Logger(subsystem: Deskmates.logSubsystem, category: "approvals")
+                .info("answered question \(id, privacy: .public) on the card")
+            sessions.answer(requestID: id, decision: .allow, answers: answers)
+        }
         model.jump = { [weak self] in
             guard let self, let session = self.model.item?.session else { return }
             self.jump(session)

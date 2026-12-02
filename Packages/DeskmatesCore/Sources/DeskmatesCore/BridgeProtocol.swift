@@ -49,11 +49,14 @@ public struct BridgeReply: Codable, Sendable, Equatable {
     public var id: String
     public var decision: BridgeDecision
     public var message: String?
+    /// Answers to an AskUserQuestion request (question text -> chosen label). Allow only.
+    public var answers: [String: String]?
 
-    public init(id: String, decision: BridgeDecision, message: String? = nil) {
+    public init(id: String, decision: BridgeDecision, message: String? = nil, answers: [String: String]? = nil) {
         self.id = id
         self.decision = decision
         self.message = message
+        self.answers = answers
     }
 }
 
@@ -90,15 +93,21 @@ public enum HookEvents {
 }
 
 /// What the helper prints to stdout. Same shape for Claude Code and Codex.
-/// Never includes updatedInput / updatedPermissions / interrupt (Codex fails closed on them).
+/// Never includes updatedPermissions / interrupt, and updatedInput only for Claude Code's
+/// AskUserQuestion answers (Codex fails closed on these fields).
 public enum HookOutput {
     public static let defaultDenyMessage = "Denied from Deskmates"
 
     public static func permissionRequest(agent: Deskmates.Agent?,
                                          decision: BridgeDecision,
-                                         message: String?) -> String? {
+                                         message: String?,
+                                         updatedInput: JSONValue? = nil) -> String? {
         switch decision {
         case .allow:
+            if agent == .claude, let updatedInput, let input = jsonString(updatedInput) {
+                return #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedInput":"#
+                    + input + "}}}"
+            }
             return #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#
         case .deny:
             let text = (message?.isEmpty == false ? message : nil) ?? defaultDenyMessage
@@ -107,6 +116,13 @@ public enum HookOutput {
         case .none:
             return nil
         }
+    }
+
+    static func jsonString(_ value: JSONValue) -> String? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
+        guard let data = try? encoder.encode(value) else { return nil }
+        return String(decoding: data, as: UTF8.self)
     }
 
     static func jsonString(_ s: String) -> String {

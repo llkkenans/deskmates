@@ -36,6 +36,8 @@ final class IslandModel {
     var reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
     @ObservationIgnored var answer: (String, BridgeDecision) -> Void = { _, _ in }
+    /// Answers an AskUserQuestion request (question text -> chosen label).
+    @ObservationIgnored var answerQuestion: (String, [String: String]) -> Void = { _, _ in }
     @ObservationIgnored var jump: (Session) -> Void = { _ in }
     @ObservationIgnored var showDetails: () -> Void = {}
     /// The session's character frame for an animation time.
@@ -64,6 +66,11 @@ final class IslandModel {
             let rows = CGFloat(min(max(sessions.count, 1), Self.maxRows))
             return CGSize(width: max(420, notch.width + 210), height: notch.height + 14 + rows * 44 + 10)
         case .approval:
+            if let questions = pending?.presentation.questions {
+                // Header row, the picker, then the Terminal row.
+                return CGSize(width: max(470, notch.width + 270),
+                              height: notch.height + 8 + 34 + 10 + QuestionPicker.height(for: questions) + 10 + 28 + 16)
+            }
             // Grows with the preview: a subject line and up to three lines of command.
             var extra: CGFloat = 0
             if let p = pending?.presentation {
@@ -86,7 +93,9 @@ final class IslandModel {
     /// Fixed panel size: room for the largest island plus its shadow.
     var panelSize: CGSize {
         let width = max(470, notch.width + 270, 420, notch.width + 210) + 28 + 120
-        let height = max(notch.height + 140 + 16 + 30, notch.height + 14 + CGFloat(Self.maxRows) * 44 + 10) + 70
+        // The tallest question: four options with descriptions, a two-line question and a Send row.
+        let question = notch.height + 8 + 34 + 10 + (4 * QuestionPicker.rowHeight + 36 + 38) + 10 + 28 + 16
+        let height = max(notch.height + 140 + 16 + 30, notch.height + 14 + CGFloat(Self.maxRows) * 44 + 10, question) + 70
         return CGSize(width: width, height: height)
     }
 
