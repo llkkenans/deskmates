@@ -73,7 +73,7 @@ struct GeneralSettingsView: View {
     var body: some View {
         Form {
             Section("App") {
-                Toggle("Launch at login", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                Toggle("Launch at login", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
                 loginNote
                 Toggle("Show in Dock", isOn: $showInDock)
                     .onChange(of: showInDock) { context.applyDock() }
