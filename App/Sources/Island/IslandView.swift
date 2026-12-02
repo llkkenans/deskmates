@@ -246,7 +246,7 @@ struct IslandStatus: View {
         HStack(spacing: 5) {
             switch mood {
             case .sleeping:
-                Text("zz").font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(IslandPalette.calm)
+                EmptyView() // the left wing already shows "z"
             case .done where busy == 0:
                 Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(IslandPalette.color(.done))
             default:
