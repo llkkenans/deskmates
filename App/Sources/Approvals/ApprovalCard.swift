@@ -117,7 +117,8 @@ struct ApprovalCardView: View {
     private func header(_ item: ApprovalCardModel.Item) -> some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.presentation.toolName)
+                Text(item.presentation.questions != nil ? "Claude asks".loc
+                     : item.presentation.plan != nil ? "Claude's plan".loc : item.presentation.toolName)
                     .font(.classicTitle(28))
                 Text("\(item.session.agent == .claude ? "Claude Code" : "Codex") · \(item.session.projectName)")
                     .classicLabel()

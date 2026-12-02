@@ -224,6 +224,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Cards sit above the studio when it is visible, else under the menu bar icon.
     private var cardAnchor: CardAnchor? {
+        // "Details" from the island: hang the card under it, never on top of it.
+        if let frame = island?.bodyFrame { return CardAnchor(rect: frame, preferAbove: false, alignRight: false) }
         if let frame = studio?.visibleFrame { return CardAnchor(rect: frame, preferAbove: true) }
         if let frame = menuBar?.buttonFrame { return CardAnchor(rect: frame, preferAbove: false) }
         return nil

@@ -78,6 +78,13 @@ final class IslandController {
 
     /// True while the island is drawn (so other alerts can stay quiet).
     var isShowing: Bool { enabled && panel?.isVisible == true && model.mode != .hidden }
+    /// Where the island's black body is on screen right now (nil when not drawn).
+    var bodyFrame: NSRect? {
+        guard isShowing, let frame = panel?.frame else { return nil }
+        let size = model.bodySize(model.mode)
+        return NSRect(x: frame.midX - size.width / 2, y: frame.maxY - size.height, width: size.width, height: size.height)
+    }
+
     /// True while the island shows approvals itself (the floating card then waits for "Details").
     var handlesApprovals: Bool { enabled }
 
