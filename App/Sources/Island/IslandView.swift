@@ -344,7 +344,7 @@ struct IslandApprovalView: View {
                 IslandCharacter(model: model, session: pending.session, height: 34)
                     .frame(width: 34)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(p.questions == nil ? p.toolName : "Claude asks".loc)
+                    Text(p.questions != nil ? "Claude asks".loc : p.plan != nil ? "Claude's plan".loc : p.toolName)
                         .font(.system(size: 14, weight: .semibold))
                     Text("\(pending.session.agent == .claude ? "Claude Code" : "Codex") · \(pending.session.projectName)")
                         .font(.system(size: 11))
@@ -362,6 +362,8 @@ struct IslandApprovalView: View {
 
             if let questions = p.questions {
                 questionContent(questions)
+            } else if let plan = p.plan {
+                planContent(plan)
             } else {
                 commandContent(p)
             }
@@ -373,6 +375,33 @@ struct IslandApprovalView: View {
             try? await Task.sleep(for: .seconds(Self.armDelay))
             if !Task.isCancelled { armed = true }
         }
+    }
+
+    @ViewBuilder
+    private func planContent(_ plan: String) -> some View {
+        ScrollView(.vertical) {
+            PlanText(markdown: plan, baseSize: 11.5)
+                .padding(10)
+        }
+        .frame(height: IslandModel.planHeight)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .islandReveal(delay: 0.15)
+        HStack(spacing: 8) {
+            IslandButton(title: "Terminal", style: .quiet) { model.jump(pending.session) }
+            if model.approvalsInApp {
+                IslandButton(title: "Details", style: .quiet) { model.showDetails() }
+            }
+            Spacer(minLength: 4)
+            if model.approvalsInApp {
+                IslandButton(title: "Keep planning", style: .secondary, enabled: armed) { model.answer(pending.request.id, .deny) }
+                IslandButton(title: "Approve", style: .primary, enabled: armed) { model.answer(pending.request.id, .allow) }
+            } else {
+                Text("Answer in the terminal")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.55))
+            }
+        }
+        .islandReveal(delay: 0.12)
     }
 
     @ViewBuilder

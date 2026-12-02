@@ -84,6 +84,7 @@ public enum SessionState: Codable, Sendable, Equatable {
             }
         case .waiting(let request):
             if request.toolName == AgentQuestion.toolName { String(localized: "Asking you", bundle: .main) }
+            else if request.toolName == AgentPlan.toolName { String(localized: "Waiting for plan approval", bundle: .main) }
             else if request.actionable { String(localized: "Needs approval", bundle: .main) }
             else { String(localized: "Needs you in terminal", bundle: .main) }
         case .done: String(localized: "Done", bundle: .main)

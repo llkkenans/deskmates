@@ -45,6 +45,8 @@ struct ApprovalCardView: View {
                                 .help("Bring the agent's terminal to the front")
                             Spacer()
                         }
+                    } else if let plan = item.presentation.plan {
+                        planBody(plan)
                     } else {
                         commandBody(item)
                     }
@@ -56,6 +58,35 @@ struct ApprovalCardView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func planBody(_ plan: String) -> some View {
+        ScrollView(.vertical) {
+            PlanText(markdown: plan)
+                .padding(10)
+        }
+        .frame(minHeight: 120, maxHeight: 340)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Theme.shared.palette.deep.opacity(0.85), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        TextField("What should change? (optional)", text: $model.denyMessage)
+            .textFieldStyle(.roundedBorder)
+            .font(.callout)
+            .focused($messageFocused)
+            .onSubmit { model.answer(.deny) }
+        HStack(spacing: 8) {
+            Button("Terminal") { model.jump() }
+                .buttonStyle(.classic(.quiet))
+                .help("Bring the agent's terminal to the front")
+            Spacer()
+            Button("Keep planning") { model.answer(.deny) }
+                .keyboardShortcut(.cancelAction)
+                .disabled(!armed)
+            Button("Approve") { model.answer(.allow) }
+                .buttonStyle(.classic(.primary))
+                .disabled(!armed)
+        }
+        .controlSize(.regular)
     }
 
     @ViewBuilder
@@ -252,8 +283,11 @@ final class ApprovalCardController {
         Logger(subsystem: Deskmates.logSubsystem, category: "approvals")
             .info("answered \(id, privacy: .public): \(String(describing: decision), privacy: .public) event=\(NSApp.currentEvent.map { "\($0.type.rawValue)" } ?? "none", privacy: .public)")
         let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isPlan = sessions.state.sessions.lazy.flatMap(\.pendingRequests)
+            .first { $0.id == id }?.toolName == AgentPlan.toolName
+        let fallback = isPlan ? AgentPlan.defaultRejectMessage : HookOutput.defaultDenyMessage
         sessions.answer(requestID: id, decision: decision,
-                        message: decision == .deny ? (text.isEmpty ? HookOutput.defaultDenyMessage : text) : nil)
+                        message: decision == .deny ? (text.isEmpty ? fallback : text) : nil)
         // Give the keyboard back if the reason field had it.
         if panel.isKeyWindow { panel.resignKey() }
     }

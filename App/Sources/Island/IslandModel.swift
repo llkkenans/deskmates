@@ -54,6 +54,8 @@ final class IslandModel {
     /// Width of each wing next to the notch in the compact state.
     var wing: CGFloat { notch.height + 8 }
     static let maxRows = 5
+    /// The scrolling plan box on the island.
+    static let planHeight: CGFloat = 220
 
     func bodySize(_ mode: IslandMode) -> CGSize {
         switch mode {
@@ -66,6 +68,10 @@ final class IslandModel {
             let rows = CGFloat(min(max(sessions.count, 1), Self.maxRows))
             return CGSize(width: max(420, notch.width + 210), height: notch.height + 14 + rows * 44 + 10)
         case .approval:
+            if pending?.presentation.plan != nil {
+                return CGSize(width: max(520, notch.width + 320),
+                              height: notch.height + 8 + 34 + 10 + Self.planHeight + 10 + 28 + 16)
+            }
             if let questions = pending?.presentation.questions {
                 // Header row, the picker, then the Terminal row.
                 return CGSize(width: max(470, notch.width + 270),
@@ -92,10 +98,11 @@ final class IslandModel {
 
     /// Fixed panel size: room for the largest island plus its shadow.
     var panelSize: CGSize {
-        let width = max(470, notch.width + 270, 420, notch.width + 210) + 28 + 120
+        let width = max(520, notch.width + 320, 470, notch.width + 270, 420, notch.width + 210) + 28 + 120
         // The tallest question: four options with descriptions, a two-line question and a Send row.
         let question = notch.height + 8 + 34 + 10 + (4 * QuestionPicker.rowHeight + 36 + 38) + 10 + 28 + 16
-        let height = max(notch.height + 140 + 16 + 30, notch.height + 14 + CGFloat(Self.maxRows) * 44 + 10, question) + 70
+        let plan = notch.height + 8 + 34 + 10 + Self.planHeight + 10 + 28 + 16
+        let height = max(notch.height + 140 + 16 + 30, notch.height + 14 + CGFloat(Self.maxRows) * 44 + 10, question, plan) + 70
         return CGSize(width: width, height: height)
     }
 

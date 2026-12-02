@@ -222,3 +222,8 @@
 "Failed" = "Hata oldu";
 "Agent arrived" = "Ajan geldi";
 "Play %@" = "%@ sesini çal";
+"Claude's plan" = "Claude'un planı";
+"Keep planning" = "Plana devam";
+"Approve" = "Onayla";
+"What should change? (optional)" = "Neyi değiştirsin? (isteğe bağlı)";
+"Waiting for plan approval" = "Plan onayı bekliyor";

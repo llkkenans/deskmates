@@ -1,5 +1,22 @@
 import Foundation
 
+/// Claude Code's ExitPlanMode: the agent shows its plan (Markdown) and waits for a go-ahead.
+/// Allow starts the work; Deny keeps it planning, with the message as feedback.
+public enum AgentPlan {
+    public static let toolName = "ExitPlanMode"
+
+    /// The plan text, or nil for any other tool or an empty plan.
+    public static func parse(toolName: String?, input: JSONValue?) -> String? {
+        guard toolName == Self.toolName,
+              let plan = input?["plan"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !plan.isEmpty else { return nil }
+        return plan
+    }
+
+    public static let defaultRejectMessage =
+        "The user did not approve this plan in Deskmates. Ask them what to change before going on."
+}
+
 /// One question from Claude Code's AskUserQuestion tool.
 /// Input shape: `{"questions": [{"question", "header", "options": [{"label", "description"}], "multiSelect"}]}`.
 public struct AgentQuestion: Sendable, Equatable {

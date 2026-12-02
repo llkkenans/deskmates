@@ -14,6 +14,8 @@ public struct RequestPresentation: Sendable, Equatable {
     public var danger: String?
     /// Set for AskUserQuestion: the request is answered by picking options, not Allow / Deny.
     public var questions: [AgentQuestion]?
+    /// Set for ExitPlanMode: the plan as Markdown.
+    public var plan: String?
 
     public init(_ request: ApprovalRequest) {
         let input = request.toolInput ?? .object([:])
@@ -21,7 +23,15 @@ public struct RequestPresentation: Sendable, Equatable {
         toolName = tool
         danger = nil
         questions = nil
+        plan = nil
 
+        if let text = AgentPlan.parse(toolName: tool, input: input) {
+            kind = .other
+            subject = nil
+            body = text
+            plan = text
+            return
+        }
         if let asked = AgentQuestion.parse(toolName: tool, input: input) {
             kind = .other
             subject = nil

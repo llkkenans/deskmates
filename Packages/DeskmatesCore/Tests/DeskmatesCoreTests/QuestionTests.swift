@@ -111,4 +111,18 @@ private let input: JSONValue = .object([
                                                 now: now, env: env)
         #expect(denied == [.reply(requestID: "q1", decision: .deny, message: "no", answers: nil)])
     }
+
+    @Test func parsesPlans() {
+        let input: JSONValue = .object(["plan": .string("  # Plan\n- step one\n"), "planFilePath": .string("/tmp/p.md")])
+        #expect(AgentPlan.parse(toolName: "ExitPlanMode", input: input) == "# Plan\n- step one")
+        #expect(AgentPlan.parse(toolName: "ExitPlanMode", input: .object(["plan": .string("  ")])) == nil)
+        #expect(AgentPlan.parse(toolName: "Bash", input: input) == nil)
+        let p = RequestPresentation(ApprovalRequest(id: "p", toolName: "ExitPlanMode", toolInput: input,
+                                                    receivedAt: Date(), actionable: true))
+        #expect(p.plan == "# Plan\n- step one")
+        #expect(p.questions == nil)
+        #expect(SessionState.waiting(ApprovalRequest(id: "p", toolName: "ExitPlanMode", toolInput: input,
+                                                     receivedAt: Date(), actionable: true)).label
+                == "Waiting for plan approval")
+    }
 }
