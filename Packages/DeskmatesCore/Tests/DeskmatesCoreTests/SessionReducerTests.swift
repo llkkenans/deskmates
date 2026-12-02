@@ -324,6 +324,19 @@ private func bash(_ command: String) -> [String: JSONValue] {
         #expect(h.session()?.state == .thinking)
     }
 
+    @Test func subagentStopAfterStopKeepsDone() {
+        var h = Harness()
+        h.alive = [4242]
+        h.hook("UserPromptSubmit")
+        h.hook("Stop")
+        h.hook("SubagentStop", extra: ["agent_id": .string("bg")])
+        #expect(h.session()?.state == .done)
+        h.advance(30)
+        #expect(h.session()?.state == .sleeping)
+        h.hook("SubagentStop", extra: ["agent_id": .string("bg2")])
+        #expect(h.session()?.state == .sleeping)
+    }
+
     // MARK: Pruning
 
     @Test func sessionWithDeadProcessIsDroppedAfterTwoQuietMinutes() {

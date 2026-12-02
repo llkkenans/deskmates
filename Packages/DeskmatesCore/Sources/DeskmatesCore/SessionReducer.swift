@@ -180,7 +180,9 @@ public enum SessionReducer {
         case "SubagentStart":
             set(.working(.delegating))
         case "SubagentStop":
-            set(.thinking)
+            // Only a subagent the main turn is waiting on brings it back to thinking. Claude also
+            // sends SubagentStop right after Stop (background helpers); that must not undo "done".
+            if case .working(.delegating) = s.state { set(.thinking) }
         case "Stop":
             releaseAll()
             if let message = payload["last_assistant_message"]?.stringValue { s.lastAssistantMessage = message }
