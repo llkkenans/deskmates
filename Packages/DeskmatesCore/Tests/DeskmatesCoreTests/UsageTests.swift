@@ -144,3 +144,39 @@ private let helper = "/Users/me/Library/Application Support/Deskmates/bin/deskma
         #expect(try OrderedJSON.parse(installed)["statusLine"] == nil)
     }
 }
+
+@Suite struct JumpTests {
+    private func session(_ env: [String: String], cwd: String? = "/Users/me/proj") -> Session {
+        Session(id: SessionID(agent: .claude, sessionID: "s"), cwd: cwd, terminal: TerminalInfo(env: env), now: Date())
+    }
+
+    @Test func desktopConversationWins() {
+        let s = session(["__CFBundleIdentifier": "com.anthropic.claudefordesktop",
+                         "CLAUDE_CODE_HOST_SESSION_ID": "local_4141eb17-c4d6-4536-8410-6c6c944918f9", "ppid": "9"])
+        #expect(JumpTarget.plan(for: s) == .claudeDesktop(URL(string: "claude://claude.ai/epitaxy/local_4141eb17-c4d6-4536-8410-6c6c944918f9")!))
+        #expect(s.terminal.displayName == "Claude")
+        // A malformed id is not trusted into a URL.
+        let bad = session(["__CFBundleIdentifier": "com.anthropic.claudefordesktop",
+                           "CLAUDE_CODE_HOST_SESSION_ID": "local_x\"; do shell script"])
+        #expect(JumpTarget.plan(for: bad) == .app(bundleID: "com.anthropic.claudefordesktop"))
+    }
+
+    @Test func terminalsAndEditors() {
+        #expect(JumpTarget.plan(for: session(["TERM_PROGRAM": "iTerm.app",
+                                              "ITERM_SESSION_ID": "w0t1p0:8E4C2D1A-1111-2222-3333-444455556666"]))
+                == .iTerm(sessionID: "8E4C2D1A-1111-2222-3333-444455556666"))
+        #expect(JumpTarget.plan(for: session(["TERM_PROGRAM": "Apple_Terminal", "ppid": "42"])) == .terminalTab(ppid: 42))
+        #expect(JumpTarget.plan(for: session(["TERM_PROGRAM": "Apple_Terminal", "TMUX_PANE": "%3"]))
+                == .tmux(pane: "%3", hostBundleID: "com.apple.Terminal"))
+        #expect(JumpTarget.plan(for: session(["TERM_PROGRAM": "vscode", "__CFBundleIdentifier": "com.todesktop.230313mzl4w4u92.cursor"]))
+                == .editor(bundleID: "com.todesktop.230313mzl4w4u92.cursor", folder: "/Users/me/proj"))
+        #expect(JumpTarget.plan(for: session(["TERM_PROGRAM": "ghostty"])) == .app(bundleID: "com.mitchellh.ghostty"))
+        #expect(JumpTarget.plan(for: session([:])) == nil)
+    }
+
+    @Test func scriptsOnlyTakeCheckedValues() {
+        #expect(JumpTarget.terminalScript(tty: "/dev/ttys003")?.contains("\"/dev/ttys003\"") == true)
+        #expect(JumpTarget.terminalScript(tty: "/dev/ttys003\" & quit") == nil)
+        #expect(JumpTarget.iTermScript(sessionID: "ABC").contains("unique id of s is \"ABC\""))
+    }
+}

@@ -126,6 +126,8 @@ public enum SessionReducer {
         let terminal = TerminalInfo(env: request.env)
         if s.terminal.termProgram == nil, terminal.termProgram != nil { s.terminal = terminal }
         if s.terminal.ppid == nil { s.terminal.ppid = terminal.ppid }
+        if s.terminal.hostSessionID == nil { s.terminal.hostSessionID = terminal.hostSessionID }
+        if s.terminal.bundleIdentifier == nil { s.terminal.bundleIdentifier = terminal.bundleIdentifier }
 
         let toolName = payload["tool_name"]?.stringValue
         let toolInput = payload["tool_input"]

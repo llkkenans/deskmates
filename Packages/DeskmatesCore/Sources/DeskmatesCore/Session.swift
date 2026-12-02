@@ -124,6 +124,8 @@ public struct TerminalInfo: Codable, Sendable, Equatable {
     public var itermSessionID: String?
     public var tmuxPane: String?
     public var ppid: Int32?
+    /// The Claude desktop app's id for the conversation ("local_…"), when the agent runs there.
+    public var hostSessionID: String?
 
     public init(env: [String: String]) {
         termProgram = env["TERM_PROGRAM"].nonEmpty
@@ -131,6 +133,7 @@ public struct TerminalInfo: Codable, Sendable, Equatable {
         itermSessionID = env["ITERM_SESSION_ID"].nonEmpty
         tmuxPane = env["TMUX_PANE"].nonEmpty
         ppid = env["ppid"].flatMap { Int32($0) }
+        hostSessionID = env["CLAUDE_CODE_HOST_SESSION_ID"].flatMap { JumpTarget.isDesktopSessionID($0) ? $0 : nil }
     }
 
     public var displayName: String? {
@@ -141,7 +144,7 @@ public struct TerminalInfo: Codable, Sendable, Equatable {
         case "WarpTerminal": "Warp"
         case "vscode": bundleIdentifier?.contains("cursor") == true ? "Cursor" : "VS Code"
         case let other?: other
-        case nil: nil
+        case nil: bundleIdentifier == JumpTarget.claudeDesktopBundleID ? "Claude" : nil
         }
     }
 }

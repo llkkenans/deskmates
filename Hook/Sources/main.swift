@@ -88,7 +88,8 @@ let blocking = HookEvents.isBlocking(event) && !truncated
 
 var env: [String: String] = ["ppid": String(getppid())]
 for key in ["TERM_PROGRAM", "TERM_PROGRAM_VERSION", "ITERM_SESSION_ID", "TMUX", "TMUX_PANE",
-            "__CFBundleIdentifier", "VSCODE_PID", "GHOSTTY_RESOURCES_DIR", "PWD"] {
+            "__CFBundleIdentifier", "VSCODE_PID", "GHOSTTY_RESOURCES_DIR", "PWD",
+            "CLAUDE_CODE_HOST_SESSION_ID"] {
     if let value = environment[key] { env[key] = value }
 }
 

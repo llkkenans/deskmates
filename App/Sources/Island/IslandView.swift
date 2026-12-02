@@ -385,7 +385,7 @@ struct IslandRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
-        .help("Bring this session's terminal to the front")
+        .help("Go to this session's window")
     }
 }
 
