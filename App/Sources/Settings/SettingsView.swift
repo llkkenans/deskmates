@@ -174,7 +174,7 @@ struct GeneralSettingsView: View {
     @AppStorage(PrefKey.notifications) private var notifications = true
     @AppStorage(IslandPreferences.enabledKey) private var islandEnabled = true
     @State private var otherIslandRunning = IslandPreferences.otherIslandRunning
-    @AppStorage(PrefKey.soundsEnabled) private var soundsEnabled = false
+    @AppStorage(PrefKey.soundsEnabled) private var soundsEnabled = true
     @AppStorage(PrefKey.soundsVolume) private var volume = 0.5
 
     @State private var launchAtLogin = LoginItem.isEnabled
@@ -237,7 +237,10 @@ struct GeneralSettingsView: View {
                         .labelsHidden()
                         .accessibilityLabel("Sound volume")
                     Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary).accessibilityHidden(true)
-                    Button("Play") { context.sounds.play(.request, force: true) }
+                }
+                .disabled(!soundsEnabled)
+                ForEach(SoundPlayer.Sound.allCases) { sound in
+                    SoundRow(sound: sound, player: context.sounds)
                 }
                 .disabled(!soundsEnabled)
             }
@@ -502,5 +505,34 @@ struct AboutSettingsView: View {
         let short = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
         return "\(short) (\(build))"
+    }
+}
+
+
+/// One sound in Settings: on/off plus a Play button to hear it.
+private struct SoundRow: View {
+    let sound: SoundPlayer.Sound
+    let player: SoundPlayer
+    @AppStorage private var isOn: Bool
+
+    init(sound: SoundPlayer.Sound, player: SoundPlayer) {
+        self.sound = sound
+        self.player = player
+        _isOn = AppStorage(wrappedValue: sound.onByDefault, sound.prefKey)
+    }
+
+    var body: some View {
+        HStack {
+            Toggle(sound.title, isOn: $isOn)
+            Spacer()
+            Button {
+                player.play(sound, force: true)
+            } label: {
+                Image(systemName: "play.fill")
+            }
+            .buttonStyle(.borderless)
+            .help("Play")
+            .accessibilityLabel("Play \(sound.title)")
+        }
     }
 }

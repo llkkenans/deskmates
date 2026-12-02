@@ -217,3 +217,8 @@
 "Send" = "Gönder";
 "Next" = "İleri";
 "Asking you" = "Soru soruyor";
+"Asks a question" = "Soru soruyor";
+"Finished" = "Bitti";
+"Failed" = "Hata oldu";
+"Agent arrived" = "Ajan geldi";
+"Play %@" = "%@ sesini çal";
