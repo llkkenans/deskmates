@@ -361,7 +361,7 @@ private struct ExtrasStep: View {
         VStack(spacing: 8) {
             OptionRow(symbol: "power", title: "Open at login",
                       detail: "So your deskmates are there when you start working.") {
-                Toggle("", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                Toggle("", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
                     .toggleStyle(.switch).labelsHidden()
             }
             OptionRow(symbol: "gauge.with.dots.needle.50percent", title: "Claude plan usage",
