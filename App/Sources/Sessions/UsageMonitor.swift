@@ -132,18 +132,34 @@ final class UsageMonitor {
 
     // MARK: Fetch (off the main actor)
 
+    private nonisolated static var log: Logger { Logger(subsystem: Deskmates.logSubsystem, category: "usage") }
+
     private nonisolated static func fetchAccountUsage() async -> FetchResult {
-        let credentials: ClaudeCredentials
-        switch readCredentials() {
-        case .success(let c): credentials = c
+        var item: Data
+        switch readItem() {
+        case .success(let data): item = data
         case .failure(let failure): return failure.result
         }
-        guard credentials.isUsable(at: Date()) else {
-            let expired = credentials.expiresAt.map { ISO8601DateFormatter().string(from: $0) } ?? "?"
-            Logger(subsystem: Deskmates.logSubsystem, category: "usage").info("sign-in expired at \(expired, privacy: .public)")
+        guard var credentials = ClaudeCredentials.parse(item) else {
+            log.info("keychain item has no access token")
             return .signedOut
         }
+        if !credentials.isUsable(at: Date()) {
+            switch await refresh(item: item, credentials: credentials) {
+            case .success(let fresh): (item, credentials) = fresh
+            case .failure(let failure): return failure.result
+            }
+        }
 
+        var result = await askUsage(credentials)
+        // A token can be cut short on the server; one refresh and retry.
+        if case .signedOut = result, case .success(let fresh) = await refresh(item: item, credentials: credentials) {
+            result = await askUsage(fresh.credentials)
+        }
+        return result
+    }
+
+    private nonisolated static func askUsage(_ credentials: ClaudeCredentials) async -> FetchResult {
         var request = URLRequest(url: endpoint, timeoutInterval: 15)
         request.setValue("Bearer \(credentials.accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
@@ -156,8 +172,7 @@ final class UsageMonitor {
             case 200:
                 let json = BridgeCodec.parsePayload(data)
                 if case .object(let fields) = json {
-                    Logger(subsystem: Deskmates.logSubsystem, category: "usage")
-                        .debug("usage keys: \(fields.keys.sorted().joined(separator: ","), privacy: .public)")
+                    log.debug("usage keys: \(fields.keys.sorted().joined(separator: ","), privacy: .public)")
                 }
                 return .limits(UsageLimits.fromAccountUsage(json, now: Date()))
             case 401, 403: return .signedOut
@@ -168,28 +183,74 @@ final class UsageMonitor {
         }
     }
 
+    /// Renews the sign-in the way Claude Code does and saves it back, so Claude Code keeps
+    /// working with the new tokens. Refuses to write if Claude Code changed the item meanwhile.
+    private nonisolated static func refresh(item: Data, credentials: ClaudeCredentials) async
+        -> Result<(item: Data, credentials: ClaudeCredentials), KeychainFailure> {
+        guard let body = credentials.refreshBody() else {
+            log.info("sign-in expired and there is no refresh token")
+            return .failure(KeychainFailure(result: .signedOut))
+        }
+        var request = URLRequest(url: ClaudeCredentials.tokenURL, timeoutInterval: 30)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Deskmates", forHTTPHeaderField: "User-Agent")
+        let data: Data
+        do {
+            let (reply, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else {
+                let error = (BridgeCodec.parsePayload(reply)["error"]?.stringValue) ?? "?"
+                log.info("sign-in refresh refused: HTTP \(status, privacy: .public) \(error, privacy: .public)")
+                return .failure(KeychainFailure(result: status == 400 || status == 401 ? .signedOut : .failed("refresh HTTP \(status)")))
+            }
+            data = reply
+        } catch {
+            return .failure(KeychainFailure(result: .failed(error.localizedDescription)))
+        }
+        guard let fresh = ClaudeCredentials.refreshedItem(item, response: data, now: Date()) else {
+            log.error("sign-in refresh reply was not usable")
+            return .failure(KeychainFailure(result: .failed("refresh reply")))
+        }
+        // Claude Code may have refreshed at the same moment: keep its tokens, not ours.
+        if case .success(let latest) = readItem(), latest != item {
+            log.info("Claude Code changed its sign-in meanwhile; not saving ours")
+            return ClaudeCredentials.parse(latest).map { .success((latest, $0)) }
+                ?? .failure(KeychainFailure(result: .signedOut))
+        }
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: fresh.item] as CFDictionary)
+        guard status == errSecSuccess else {
+            log.error("could not save the renewed sign-in: \(status, privacy: .public)")
+            // The new tokens still work for this request.
+            return .success(fresh)
+        }
+        let until = fresh.credentials.expiresAt.map { ISO8601DateFormatter().string(from: $0) } ?? "?"
+        log.info("renewed Claude sign-in until \(until, privacy: .public)")
+        return .success(fresh)
+    }
+
     private struct KeychainFailure: Error {
         let result: FetchResult
     }
 
-    private nonisolated static func readCredentials() -> Result<ClaudeCredentials, KeychainFailure> {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: ClaudeCredentials.keychainService,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
+    private nonisolated static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: ClaudeCredentials.keychainService]
+    }
+
+    private nonisolated static func readItem() -> Result<Data, KeychainFailure> {
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        let status = SecItemCopyMatching(q as CFDictionary, &item)
         switch status {
         case errSecSuccess:
-            guard let data = item as? Data, let credentials = ClaudeCredentials.parse(data) else {
-                Logger(subsystem: Deskmates.logSubsystem, category: "usage").info("keychain item has no access token")
-                return .failure(KeychainFailure(result: .signedOut))
-            }
-            return .success(credentials)
+            guard let data = item as? Data else { return .failure(KeychainFailure(result: .signedOut)) }
+            return .success(data)
         case errSecItemNotFound:
-            Logger(subsystem: Deskmates.logSubsystem, category: "usage").info("no Claude Code keychain item")
+            log.info("no Claude Code keychain item")
             return .failure(KeychainFailure(result: .signedOut))
         case errSecUserCanceled, errSecAuthFailed, errSecInteractionNotAllowed:
             return .failure(KeychainFailure(result: .denied))

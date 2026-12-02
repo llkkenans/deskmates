@@ -44,9 +44,40 @@ private let helper = "/Users/me/Library/Application Support/Deskmates/bin/deskma
         let data = Data(#"{"claudeAiOauth":{"accessToken":"tok","refreshToken":"r","expiresAt":2000000000000}}"#.utf8)
         let c = try #require(ClaudeCredentials.parse(data))
         #expect(c.accessToken == "tok")
-        #expect(c.isUsable(at: Date(timeIntervalSince1970: 1_999_999_999)))
+        #expect(c.isUsable(at: Date(timeIntervalSince1970: 1_999_999_000)))
         #expect(!c.isUsable(at: Date(timeIntervalSince1970: 2_000_000_001)))
         #expect(ClaudeCredentials.parse(Data("{}".utf8)) == nil)
+    }
+
+    @Test func refreshRewritesOnlyClaudeTokens() throws {
+        let item = Data(#"""
+        {"mcpOAuth":{"x|1":{"accessToken":"mcp","n":7}},
+         "claudeAiOauth":{"accessToken":"old","refreshToken":"r1","expiresAt":1000,
+          "scopes":["user:inference","user:profile"],"subscriptionType":"pro"}}
+        """#.utf8)
+        let creds = try #require(ClaudeCredentials.parse(item))
+        let body = try #require(creds.refreshBody())
+        let sent = try #require(try JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(sent == ["grant_type": "refresh_token", "refresh_token": "r1",
+                         "client_id": ClaudeCredentials.clientID, "scope": "user:inference user:profile"])
+
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let reply = Data(#"{"access_token":"new","refresh_token":"r2","expires_in":28800,"token_type":"Bearer"}"#.utf8)
+        let (newItem, newCreds) = try #require(ClaudeCredentials.refreshedItem(item, response: reply, now: now))
+        #expect(newCreds.accessToken == "new")
+        #expect(newCreds.refreshToken == "r2")
+        #expect(newCreds.expiresAt == now.addingTimeInterval(28800))
+        let root = try #require(try JSONSerialization.jsonObject(with: newItem) as? [String: Any])
+        let mcp = (root["mcpOAuth"] as? [String: Any])?["x|1"] as? [String: Any]
+        #expect(mcp?["accessToken"] as? String == "mcp")
+        #expect((mcp?["n"] as? NSNumber)?.intValue == 7)
+        let oauth = try #require(root["claudeAiOauth"] as? [String: Any])
+        #expect(oauth["subscriptionType"] as? String == "pro")
+        #expect((oauth["expiresAt"] as? NSNumber)?.int64Value == 2_000_028_800_000)
+        // Without a new refresh token the old one stays.
+        let noRotate = Data(#"{"access_token":"n2","expires_in":60}"#.utf8)
+        #expect(ClaudeCredentials.refreshedItem(item, response: noRotate, now: now)?.credentials.refreshToken == "r1")
+        #expect(ClaudeCredentials.refreshedItem(item, response: Data(#"{"error":"invalid_grant"}"#.utf8), now: now) == nil)
     }
 
     @Test func statusLineCommandRoundTripsTheChain() {
